@@ -1,0 +1,22 @@
+[package]
+name = "stepmurmur-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "stepmurmur"
+path = "src/main.rs"
+
+[dependencies]
+evdev.workspace = true
+rune.workspace = true
+rune-kit.workspace = true
+rune-notify.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+stepmurmur-core = { path = "../stepmurmur-core" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
