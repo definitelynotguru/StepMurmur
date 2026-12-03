@@ -87,10 +87,10 @@ impl Drop for SingleInstanceServer {
         self.running.store(false, Ordering::SeqCst);
         // A blocking accept only returns on a connection, so wake it with one before joining.
         let woken = UnixStream::connect(&self.path).is_ok();
-        if let Some(thread) = self.thread.take() {
-            if woken {
-                let _ = thread.join();
-            }
+        if let Some(thread) = self.thread.take()
+            && woken
+        {
+            let _ = thread.join();
         }
         let _ = std::fs::remove_file(&self.path);
     }

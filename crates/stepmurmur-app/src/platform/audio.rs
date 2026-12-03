@@ -94,10 +94,11 @@ fn parse_pactl_sources(text: &str) -> Vec<(String, String)> {
             if let Some((_, label, _)) = current.as_mut() {
                 *label = description.trim().to_owned();
             }
-        } else if line.starts_with("Monitor of Sink:") && !line.to_ascii_lowercase().contains("n/a") {
-            if let Some((_, _, monitor)) = current.as_mut() {
-                *monitor = true;
-            }
+        } else if line.starts_with("Monitor of Sink:")
+            && !line.to_ascii_lowercase().contains("n/a")
+            && let Some((_, _, monitor)) = current.as_mut()
+        {
+            *monitor = true;
         }
     }
     flush_source(&mut sources, current.take());
