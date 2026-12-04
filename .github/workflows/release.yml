@@ -77,7 +77,13 @@ jobs:
         run: |
           APPIMAGE="dist/StepMurmur-${{ steps.meta.outputs.version }}-x86_64.AppImage"
           APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGE}" --help
-          APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGE}" --list-scenes
+          TMP_EXTRACT="$(mktemp -d)"
+          (cd "${TMP_EXTRACT}" && "${GITHUB_WORKSPACE}/${APPIMAGE}" --appimage-extract >/dev/null)
+          test -x "${TMP_EXTRACT}/squashfs-root/usr/bin/stepmurmur"
+          test -f "${TMP_EXTRACT}/squashfs-root/ai.stepmurmur.app.desktop"
+          test -f "${TMP_EXTRACT}/squashfs-root/ai.stepmurmur.app.png"
+          test -f "${TMP_EXTRACT}/squashfs-root/usr/share/stepmurmur/sounds/start.wav"
+          rm -rf "${TMP_EXTRACT}"
 
       - name: Create release tarball
         run: |
