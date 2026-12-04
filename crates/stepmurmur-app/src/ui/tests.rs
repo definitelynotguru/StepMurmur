@@ -473,3 +473,80 @@ fn explicit_theme_overrides_the_system() {
         bounds(&rt, "settings");
     }
 }
+
+#[test]
+fn pill_phase_morph_animates_smoothly_and_respects_reduce_motion() {
+    // Animated phase change springs from IDLE_SIZE.0 (168) to CARD_WIDTH (420) without snapping,
+    // and settles cleanly within the sub-300 ms budget.
+    let mut rt = pill(PillPhase::Idle);
+    rt.update(|s, tx| {
+        tx.animated();
+        s.phase = listening(false, false);
+    });
+    rt.frame(0.0);
+    rt.frame(0.06);
+    let mid_w = bounds(&rt, "pill")[2];
+    assert!(
+        mid_w > super::pill::IDLE_SIZE.0 + 5.0 && mid_w < super::pill::CARD_WIDTH - 5.0,
+        "pill should be mid-spring at 60 ms, got width {mid_w}"
+    );
+    // Interrupt mid-flight back to Idle; critically damped spring retargets cleanly.
+    rt.update(|s, tx| {
+        tx.animated();
+        s.phase = PillPhase::Idle;
+    });
+    rt.frame(0.08);
+    rt.frame(0.60);
+    let settled_w = bounds(&rt, "pill")[2];
+    assert!(
+        (settled_w - super::pill::IDLE_SIZE.0).abs() < 1.0,
+        "interrupted pill did not settle to idle width: {settled_w}"
+    );
+
+    // With reduce_motion enabled, the pill lands at target geometry on the very next frame.
+    let mut reduced = pill(PillPhase::Idle);
+    reduced.update(|s, tx| {
+        s.reduce_motion = true;
+        tx.animated();
+        s.phase = listening(false, false);
+    });
+    reduced.frame(0.0);
+    let immediate_w = bounds(&reduced, "pill")[2];
+    assert!(
+        (immediate_w - super::pill::CARD_WIDTH).abs() < 1.0,
+        "reduce_motion pill should land immediately, got {immediate_w}"
+    );
+}
+
+#[test]
+fn tab_switch_swaps_page_instantly_while_gliding_active_dot() {
+    let mut rt = demo_on(NavTab::History);
+    let start_y = bounds(&rt, "nav-active-dot")[1];
+
+    click(&mut rt, &nav_key(NavTab::Settings));
+    // Old page unmounts immediately (no 300 ms ghost overlap on tab switches).
+    assert!(rt.presented("history").is_none(), "previous tab page must not linger on tab switch");
+    bounds(&rt, "settings");
+
+    // Active dot is mid-flight at 90 ms and settled by 260 ms.
+    rt.frame(0.09);
+    let mid_y = bounds(&rt, "nav-active-dot")[1];
+    rt.frame(0.26);
+    let end_y = bounds(&rt, "nav-active-dot")[1];
+    assert!(end_y > start_y + 40.0, "settings nav dot should sit below history: {start_y} -> {end_y}");
+    assert!(mid_y > start_y + 2.0 && mid_y < end_y - 2.0, "nav dot should glide at 90 ms: start={start_y} mid={mid_y} end={end_y}");
+}
+
+#[test]
+fn preset_selection_glides_radio_dot_and_settles() {
+    let mut rt = demo_on(NavTab::Presets);
+    let start_y = bounds(&rt, "preset-radio-dot")[1];
+
+    click(&mut rt, "preset-code/prompt");
+    rt.frame(0.09);
+    let mid_y = bounds(&rt, "preset-radio-dot")[1];
+    rt.frame(0.26);
+    let end_y = bounds(&rt, "preset-radio-dot")[1];
+    assert!(end_y > start_y + 40.0, "code preset radio dot should sit below clean: {start_y} -> {end_y}");
+    assert!(mid_y > start_y + 2.0 && mid_y < end_y - 2.0, "radio dot should glide at 90 ms: start={start_y} mid={mid_y} end={end_y}");
+}

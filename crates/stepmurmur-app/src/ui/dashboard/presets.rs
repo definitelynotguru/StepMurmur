@@ -4,7 +4,7 @@ use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, TextArea, TextInput};
 
 use super::super::model::{DashboardState, PresetRow};
-use super::super::parts::{Paint, blue_tag, card, card_header, chip, eyebrow};
+use super::super::parts::{Paint, anim, blue_tag, card, card_header, chip, eyebrow};
 use super::page;
 use crate::theme::{StepPalette, icons, ty};
 
@@ -22,7 +22,20 @@ pub(super) fn view(s: &DashboardState, paint: &Paint) -> El {
 
 fn radio(p: &StepPalette, on: bool) -> El {
     let ring = el().size(16.0, 16.0).radius(8.0).center().border(1.5, if on { p.signal_blue } else { p.border_strong });
-    if on { ring.child(el().size(8.0, 8.0).radius(4.0).fill(p.signal_blue)) } else { ring }.a11y_hidden()
+    if on {
+        ring.child(
+            el().key("preset-radio-dot")
+                .matched("preset-radio-dot")
+                .matched_in_place()
+                .matched_motion(anim::GLIDE)
+                .size(8.0, 8.0)
+                .radius(4.0)
+                .fill(p.signal_blue),
+        )
+    } else {
+        ring
+    }
+    .a11y_hidden()
 }
 
 fn tile(paint: &Paint, preset: &PresetRow, active: bool) -> El {
@@ -35,7 +48,7 @@ fn tile(paint: &Paint, preset: &PresetRow, active: bool) -> El {
         .child(radio(p, active))
         .child(text(&preset.name).font(ty::HEADING).color(p.ink).grow(1.0).shrink().min_w(0.0).truncate());
     if active {
-        head = head.child(blue_tag(p, "ACTIVE"));
+        head = head.child(anim::pop_subtle(blue_tag(p, "ACTIVE").key("active-tag")));
     }
     head = if preset.builtin {
         head.child(chip(p, "Built-in"))
@@ -51,21 +64,23 @@ fn tile(paint: &Paint, preset: &PresetRow, active: bool) -> El {
                 .key("delete"),
         )
     };
-    col()
-        .key(format!("preset-{}", preset.id))
-        .role("radio")
-        .label(&preset.name)
-        .checked(active)
-        .focusable(true)
-        .w_full()
-        .padding(16.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(p.surface)
-        .border(1.0, if active { p.signal_blue } else { p.border })
-        .on_press(move |s: &mut DashboardState| s.select_preset(&select))
-        .child(head)
-        .child(text(&preset.prompt).key("prompt").font(ty::CAPTION).color(p.ink_secondary).wrap().w_full().max_lines(2).pl(26.0))
+    anim::tactile_card(
+        col()
+            .key(format!("preset-{}", preset.id))
+            .role("radio")
+            .label(&preset.name)
+            .checked(active)
+            .focusable(true)
+            .w_full()
+            .padding(16.0)
+            .gap(6.0)
+            .radius(8.0)
+            .fill(p.surface)
+            .border(1.0, if active { p.signal_blue } else { p.border })
+            .on_press(move |s: &mut DashboardState| s.select_preset(&select))
+            .child(head)
+            .child(text(&preset.prompt).key("prompt").font(ty::CAPTION).color(p.ink_secondary).wrap().w_full().max_lines(2).pl(26.0)),
+    )
 }
 
 fn create(s: &DashboardState, paint: &Paint) -> El {

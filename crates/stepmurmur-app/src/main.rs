@@ -192,6 +192,7 @@ fn main() {
             }));
 
             let mut pill_state = PillState::new(hotkey_hint);
+            pill_state.reduce_motion = config.reduce_motion;
             let pill_live = PillLiveHandles::from_state(&pill_state);
             let pill_slot = Arc::clone(&ctrl_slot);
             pill_state.on_action = Some(Arc::new(move |action| {

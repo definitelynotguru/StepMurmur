@@ -1,10 +1,10 @@
 //! History: the usage strip and every take, newest first.
 
-use rune::{Align, El, col, el, row, text};
+use rune::{Align, El, Transition, col, el, row, text};
 use rune_kit::{Badge, Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, TextInput};
 
 use super::super::model::{Choice, DashboardState, TakeRow, UiAction, UsageSummary};
-use super::super::parts::{Paint, card, chip, eyebrow, glyph};
+use super::super::parts::{Paint, anim, card, chip, eyebrow, glyph};
 use super::page;
 use crate::theme::{StepPalette, icons, ty};
 
@@ -103,13 +103,15 @@ fn take_card(s: &DashboardState, paint: &Paint, t: &TakeRow) -> El {
         .child(text(&t.when).font(ty::MONO).color(p.ink_tertiary));
     let mut c = card(p)
         .key(format!("take-{}", t.id))
+        .transition(Transition::scale(0.98).combined(Transition::opacity()))
+        .transition_motion(anim::ENTER, anim::EXIT)
         .role("article")
         .label(format!("{} take at {}", t.app, t.when))
         .child(head)
         .child(text(&t.text).key("text").font(ty::BODY_LARGE).color(p.ink).wrap().w_full().selectable(true));
     let raw_shown = s.raw_visible.contains(&t.id);
     if let (Some(raw), true) = (&t.raw_text, raw_shown) {
-        c = c.child(
+        c = c.child(anim::reveal_up(
             col()
                 .key("raw-text")
                 .w_full()
@@ -119,7 +121,7 @@ fn take_card(s: &DashboardState, paint: &Paint, t: &TakeRow) -> El {
                 .fill(p.cloud_mist)
                 .child(eyebrow("Heard", p.ink_tertiary))
                 .child(text(raw).font(ty::BODY).color(p.ink_secondary).wrap().w_full().selectable(true)),
-        );
+        ));
     }
     let small = |label: &str, icon| Button::new(label).icon(icon).control_size(ControlSize::Small);
     let mut footer = row()

@@ -2,12 +2,11 @@
 //! into a result card for Voice Edit. Only the pill itself takes input (`.hit()`), so the
 //! overlay's transparent margins stay click-through.
 
-use rune::tok::motion;
 use rune::{Color, Cx, El, Icon, Shadow, Spring, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
 use super::model::{PillAction, PillPhase, PillState};
-use super::parts::{Paint, blue_tag, dot, eyebrow, glyph, yellow_tag};
+use super::parts::{Paint, anim, blue_tag, dot, eyebrow, glyph, pulse_dot, yellow_tag};
 use crate::theme::{StepPalette, icons, ty};
 
 /// The idle capsule's size.
@@ -18,7 +17,10 @@ pub const CARD_WIDTH: f32 = 420.0;
 /// Level meters follow the audio closely; a layout spring would lag a syllable behind.
 const METER: Spring = Spring::new(0.12, 0.0);
 
-pub fn view_pill(s: &PillState, _cx: &mut Cx<PillState>) -> El {
+pub fn view_pill(s: &PillState, cx: &mut Cx<PillState>) -> El {
+    if s.reduce_motion {
+        cx.reduced_motion(true);
+    }
     // The pill is Ink Black over any desktop, so it always paints with the night tokens.
     let paint = Paint::new(true);
     let pill = match &s.phase {
@@ -49,7 +51,7 @@ fn shell(p: &StepPalette, base: El, radius: f32) -> El {
         .border(1.0, p.pill_border)
         .box_shadow(Shadow { y: 6.0, blur: 24.0, color: Color::BLACK.alpha(0.32), ..Shadow::default() })
         .radius(radius)
-        .motion(motion::SNAPPY)
+        .motion(anim::PILL_MORPH)
 }
 
 /// Subtle six-dot visual anchor on the left edge of the capsule.
@@ -72,19 +74,21 @@ fn grip(p: &StepPalette) -> El {
 }
 
 fn pill_button(p: &StepPalette, key: &str, icon: &'static Icon, label: &str, action: PillAction) -> El {
-    el().key(key)
-        .hit()
-        .role("button")
-        .label(label)
-        .help(label)
-        .focusable(true)
-        .size(26.0, 26.0)
-        .radius(13.0)
-        .center()
-        .hover(Color::WHITE.alpha(0.10))
-        .press(Color::WHITE.alpha(0.16))
-        .on_press(move |s: &mut PillState| s.emit(action.clone()))
-        .child(glyph(icon, 14.0, p.ink_secondary))
+    anim::tactile(
+        el().key(key)
+            .hit()
+            .role("button")
+            .label(label)
+            .help(label)
+            .focusable(true)
+            .size(26.0, 26.0)
+            .radius(13.0)
+            .center()
+            .hover(Color::WHITE.alpha(0.10))
+            .press(Color::WHITE.alpha(0.16))
+            .on_press(move |s: &mut PillState| s.emit(action.clone()))
+            .child(glyph(icon, 14.0, p.ink_secondary)),
+    )
 }
 
 fn keycap(p: &StepPalette, label: &str) -> El {
@@ -99,25 +103,27 @@ fn keycap(p: &StepPalette, label: &str) -> El {
 }
 
 fn idle(p: &StepPalette, s: &PillState) -> El {
-    let body = row()
-        .key("dictate")
-        .hit()
-        .role("button")
-        .label("Start dictation")
-        .help(format!("Start dictation  {}", s.hotkey_hint))
-        .focusable(true)
-        .grow(1.0)
-        .h(28.0)
-        .pl(4.0)
-        .pr(6.0)
-        .center_y()
-        .justify_between()
-        .radius(14.0)
-        .hover(Color::WHITE.alpha(0.07))
-        .press(Color::WHITE.alpha(0.12))
-        .on_press(|s: &mut PillState| s.emit(PillAction::ToggleDictation))
-        .child(glyph(&icons::STEP_MARK, 18.0, Color::WHITE))
-        .child(keycap(p, &s.hotkey_hint));
+    let body = anim::tactile(
+        row()
+            .key("dictate")
+            .hit()
+            .role("button")
+            .label("Start dictation")
+            .help(format!("Start dictation  {}", s.hotkey_hint))
+            .focusable(true)
+            .grow(1.0)
+            .h(28.0)
+            .pl(4.0)
+            .pr(6.0)
+            .center_y()
+            .justify_between()
+            .radius(14.0)
+            .hover(Color::WHITE.alpha(0.07))
+            .press(Color::WHITE.alpha(0.12))
+            .on_press(|s: &mut PillState| s.emit(PillAction::ToggleDictation))
+            .child(glyph(&icons::STEP_MARK, 18.0, Color::WHITE))
+            .child(keycap(p, &s.hotkey_hint)),
+    );
     capsule(p, IDLE_SIZE.1)
         .w(IDLE_SIZE.0)
         .pl(4.0)
@@ -155,10 +161,10 @@ fn listening(paint: &Paint, s: &PillState, hands_free: bool, voice_edit: bool, e
         .center_y()
         .child(eyebrow(&heading, p.ink_tertiary).grow(1.0).shrink().min_w(0.0).truncate());
     if hands_free {
-        status = status.child(yellow_tag(p, "HANDS-FREE").key("hands-free"));
+        status = status.child(anim::pop_subtle(yellow_tag(p, "HANDS-FREE").key("hands-free")));
     }
     if voice_edit {
-        status = status.child(blue_tag(p, "VOICE EDIT").key("voice-edit"));
+        status = status.child(anim::pop_subtle(blue_tag(p, "VOICE EDIT").key("voice-edit")));
     }
     let live = col()
         .key("transcript")
@@ -201,7 +207,7 @@ fn listening(paint: &Paint, s: &PillState, hands_free: bool, voice_edit: bool, e
                 .hit()
                 .radius(17.0),
         )
-        .child(
+        .child(anim::tactile(
             el().key("cancel")
                 .hit()
                 .role("button")
@@ -217,7 +223,7 @@ fn listening(paint: &Paint, s: &PillState, hands_free: bool, voice_edit: bool, e
                 .press(Color::WHITE.alpha(0.14))
                 .on_press(|s: &mut PillState| s.emit(PillAction::Cancel))
                 .child(text("Esc").font(ty::MONO_SMALL).color(p.ink_secondary).a11y_hidden()),
-        )
+        ))
 }
 
 fn working(p: &StepPalette, label: &str) -> El {
@@ -228,8 +234,8 @@ fn working(p: &StepPalette, label: &str) -> El {
         .pr(5.0)
         .gap(8.0)
         .child(grip(p))
-        .child(dot(p.signal_blue, 8.0))
-        .child(text(label).key("status").font(ty::LABEL).color(p.ink).max_w(280.0).truncate())
+        .child(pulse_dot(p.signal_blue, 8.0).key("working-dot"))
+        .child(anim::soft_swap(text(label).key("status").font(ty::LABEL).color(p.ink).max_w(280.0).truncate()))
         .child(pill_button(p, "cancel", &icons::X, "Cancel", PillAction::Cancel))
 }
 
@@ -243,8 +249,15 @@ fn done(p: &StepPalette, words: usize, pasted: bool) -> El {
         .pr(14.0)
         .gap(8.0)
         .child(grip(p))
-        .child(el().size(18.0, 18.0).radius(9.0).center().fill(p.success).child(glyph(&icons::CHECK, 12.0, Color::WHITE)))
-        .child(text(label).key("status").font(ty::LABEL).color(p.ink))
+        .child(anim::pop_subtle(
+            el().key("done-badge")
+                .size(18.0, 18.0)
+                .radius(9.0)
+                .center()
+                .fill(p.success)
+                .child(glyph(&icons::CHECK, 12.0, Color::WHITE)),
+        ))
+        .child(anim::soft_swap(text(label).key("status").font(ty::LABEL).color(p.ink)))
 }
 
 fn error(p: &StepPalette, message: &str) -> El {
@@ -255,8 +268,8 @@ fn error(p: &StepPalette, message: &str) -> El {
         .pr(5.0)
         .gap(8.0)
         .child(grip(p))
-        .child(glyph(&icons::ALERT, 16.0, p.danger))
-        .child(text(message).key("message").font(ty::LABEL).color(p.ink).max_w(300.0).truncate())
+        .child(anim::pop_subtle(glyph(&icons::ALERT, 16.0, p.danger).key("error-icon")))
+        .child(anim::soft_swap(text(message).key("message").font(ty::LABEL).color(p.ink).max_w(300.0).truncate()))
         .child(pill_button(p, "dismiss", &icons::X, "Dismiss", PillAction::DismissCard))
 }
 
@@ -271,16 +284,18 @@ fn result_card(paint: &Paint, title: &str, instruction: &str, output: &str, has_
         .child(eyebrow("Hey Step", p.signal_blue))
         .child(text(title).key("title").font(ty::LABEL).color(p.ink).grow(1.0).shrink().min_w(0.0).truncate())
         .child(pill_button(p, "dismiss", &icons::X, "Dismiss", PillAction::DismissCard));
-    let body = col()
-        .key("output")
-        .w_full()
-        .max_h(180.0)
-        .scroll(Default::default())
-        .padding(12.0)
-        .radius(8.0)
-        .fill(Color::WHITE.alpha(0.04))
-        .border(1.0, p.pill_border)
-        .child(text(output).font(ty::BODY_LARGE).color(p.ink).wrap().w_full().selectable(true));
+    let body = anim::reveal_up(
+        col()
+            .key("output")
+            .w_full()
+            .max_h(180.0)
+            .scroll(Default::default())
+            .padding(12.0)
+            .radius(8.0)
+            .fill(Color::WHITE.alpha(0.04))
+            .border(1.0, p.pill_border)
+            .child(text(output).font(ty::BODY_LARGE).color(p.ink).wrap().w_full().selectable(true)),
+    );
     let (copy, paste) = (output.to_owned(), output.to_owned());
     let footer = row()
         .w_full()

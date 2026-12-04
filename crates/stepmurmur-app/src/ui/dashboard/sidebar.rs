@@ -4,7 +4,7 @@ use rune::{Current, El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Keybind};
 
 use super::super::model::{Choice, ConnectionStatus, DashboardState, NavTab, UiAction};
-use super::super::parts::{Paint, dot, eyebrow, glyph};
+use super::super::parts::{Paint, anim, dot, eyebrow, glyph, pulse_dot};
 use super::SIDEBAR_WIDTH;
 use crate::theme::{StepPalette, icons, ty};
 
@@ -53,7 +53,11 @@ pub(super) fn view(s: &DashboardState, paint: &Paint) -> El {
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(dot(status_color, 6.0))
+                .child(if matches!(s.connection, ConnectionStatus::Testing) {
+                    pulse_dot(status_color, 6.0).key("status-dot")
+                } else {
+                    dot(status_color, 6.0).key("status-dot")
+                })
                 .child(text(settings.channel.plan()).font(ty::CAPTION).color(p.ink_secondary))
                 .child(text("·").font(ty::CAPTION).color(p.ink_tertiary))
                 .child(text(status).font(ty::CAPTION).color(p.ink_secondary).grow(1.0).shrink().truncate()),
@@ -108,26 +112,34 @@ fn nav_key(tab: NavTab) -> String {
 
 fn nav_item(p: &StepPalette, tab: NavTab, active: bool) -> El {
     let ink = if active { p.ink } else { p.ink_secondary };
-    let mut item = row()
-        .key(nav_key(tab))
-        .role("button")
-        .label(tab.label())
-        .focusable(true)
-        .w_full()
-        .h(34.0)
-        .pl(10.0)
-        .pr(8.0)
-        .gap(10.0)
-        .center_y()
-        .radius(6.0)
-        .hover(p.hover())
-        .press(p.pressed())
-        .on_press(move |s: &mut DashboardState| s.tab = tab)
-        .child(glyph(nav_icon(tab), 16.0, if active { p.signal_blue } else { p.ink_tertiary }))
-        .child(text(tab.label()).font(ty::LABEL).color(ink).grow(1.0).shrink().truncate().a11y_hidden());
+    let mut item = anim::tactile_card(
+        row()
+            .key(nav_key(tab))
+            .role("button")
+            .label(tab.label())
+            .focusable(true)
+            .w_full()
+            .h(34.0)
+            .pl(10.0)
+            .pr(8.0)
+            .gap(10.0)
+            .center_y()
+            .radius(6.0)
+            .hover(p.hover())
+            .press(p.pressed())
+            .on_press(move |s: &mut DashboardState| s.tab = tab)
+            .child(glyph(nav_icon(tab), 16.0, if active { p.signal_blue } else { p.ink_tertiary }))
+            .child(text(tab.label()).font(ty::LABEL).color(ink).grow(1.0).shrink().truncate().a11y_hidden()),
+    );
     if active {
         let fill = if p.dark { p.surface_raised } else { p.surface };
-        item = item.current(Current::Page).fill(fill).border(1.0, p.border).child(dot(p.signal_blue, 6.0));
+        item = item.current(Current::Page).fill(fill).border(1.0, p.border).child(
+            dot(p.signal_blue, 6.0)
+                .key("nav-active-dot")
+                .matched("nav-active-dot")
+                .matched_in_place()
+                .matched_motion(anim::GLIDE),
+        );
     }
     item
 }

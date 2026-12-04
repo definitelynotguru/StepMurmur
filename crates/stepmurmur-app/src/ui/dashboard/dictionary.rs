@@ -4,7 +4,7 @@ use rune::{El, col, el, row, text};
 use rune_kit::{Button, ControlSize, IconButton, IconButtonVariant, TextInput};
 
 use super::super::model::{DashboardState, HOTWORDS_MAX, HOTWORDS_REALTIME, HotwordProblem, HotwordRow, ShortcutRow};
-use super::super::parts::{Paint, blue_tag, card, card_header, hairline, yellow_tag};
+use super::super::parts::{Paint, anim, blue_tag, card, card_header, hairline, yellow_tag};
 use super::page;
 use crate::theme::{StepPalette, icons, ty};
 
@@ -71,7 +71,9 @@ fn hotwords(s: &DashboardState, paint: &Paint) -> El {
                 ),
         );
     if let Some(problem @ (HotwordProblem::Duplicate | HotwordProblem::Full)) = problem {
-        c = c.child(text(problem.message()).key("hotword-problem").role("alert").font(ty::CAPTION).color(p.danger));
+        c = c.child(anim::reveal_up(
+            text(problem.message()).key("hotword-problem").role("alert").font(ty::CAPTION).color(p.danger),
+        ));
     }
     if s.hotwords.is_empty() {
         c.child(text("No hotwords yet. Add the names you say that StepAudio gets wrong.").font(ty::BODY).color(p.ink_tertiary))
@@ -90,31 +92,33 @@ fn hotwords(s: &DashboardState, paint: &Paint) -> El {
 
 fn hotword_pill(p: &StepPalette, i: usize, h: &HotwordRow) -> El {
     let word = h.word.clone();
-    row()
-        .key(format!("hotword-{i}"))
-        .role("listitem")
-        .h(26.0)
-        .pl(10.0)
-        .pr(3.0)
-        .gap(2.0)
-        .center_y()
-        .radius(13.0)
-        .fill(p.cloud_mist)
-        .border(1.0, p.border)
-        .child(text(&h.word).font(ty::CAPTION).color(p.ink))
-        .child(
-            el().key("remove")
-                .role("button")
-                .label(format!("Remove {}", h.word))
-                .focusable(true)
-                .size(20.0, 20.0)
-                .radius(10.0)
-                .center()
-                .hover(p.hover())
-                .press(p.pressed())
-                .on_press(move |s: &mut DashboardState| s.remove_hotword(&word))
-                .child(rune::icon(&icons::X, 11.0).color(p.ink_tertiary).a11y_hidden()),
-        )
+    anim::pop_subtle(
+        row()
+            .key(format!("hotword-{i}"))
+            .role("listitem")
+            .h(26.0)
+            .pl(10.0)
+            .pr(3.0)
+            .gap(2.0)
+            .center_y()
+            .radius(13.0)
+            .fill(p.cloud_mist)
+            .border(1.0, p.border)
+            .child(text(&h.word).font(ty::CAPTION).color(p.ink))
+            .child(anim::tactile(
+                el().key("remove")
+                    .role("button")
+                    .label(format!("Remove {}", h.word))
+                    .focusable(true)
+                    .size(20.0, 20.0)
+                    .radius(10.0)
+                    .center()
+                    .hover(p.hover())
+                    .press(p.pressed())
+                    .on_press(move |s: &mut DashboardState| s.remove_hotword(&word))
+                    .child(rune::icon(&icons::X, 11.0).color(p.ink_tertiary).a11y_hidden()),
+            )),
+    )
 }
 
 fn shortcuts(s: &DashboardState, paint: &Paint) -> El {
@@ -174,8 +178,9 @@ fn shortcuts(s: &DashboardState, paint: &Paint) -> El {
 fn shortcut_row(paint: &Paint, sc: &ShortcutRow) -> El {
     let (p, k) = (&paint.p, &paint.k);
     let id = sc.id.clone();
-    row()
-        .key(format!("shortcut-{}", sc.id))
+    anim::reveal_up(
+        row()
+            .key(format!("shortcut-{}", sc.id))
         .role("listitem")
         .w_full()
         .gap(12.0)
@@ -199,5 +204,6 @@ fn shortcut_row(paint: &Paint, sc: &ShortcutRow) -> El {
                 .on_press(move |s: &mut DashboardState| s.remove_shortcut(&id))
                 .build(k)
                 .key("delete"),
-        )
+        ),
+    )
 }

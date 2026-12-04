@@ -1,9 +1,62 @@
 //! Small Rainbrand building blocks the pill and dashboard share.
 
-use rune::{Color, El, Icon, col, el, icon, row, text};
+use rune::{Color, Curve, Easing, El, Icon, LoopSpec, Spring, Transition, col, el, icon, row, text};
 use rune_kit::Kit;
 
 use crate::theme::{StepPalette, step_kit, ty};
+
+/// Shared motion vocabulary: GPU-composited transforms and opacity, sub-300 ms UI budgets,
+/// strong custom easing curves, and automatic Reduce Motion fallbacks via Rune.
+pub(crate) mod anim {
+    use super::*;
+
+    /// Strong ease-out for entering, exiting, and press feedback (never weak CSS ease-out or ease-in).
+    pub const EASE_OUT: Easing = Easing::cubic(0.23, 1.0, 0.32, 1.0);
+    /// Strong ease-in-out for on-screen movement such as shared-element indicators.
+    pub const EASE_IN_OUT: Easing = Easing::cubic(0.77, 0.0, 0.175, 1.0);
+
+    pub const PRESS_DOWN: Curve = Curve::tween(0.11, EASE_OUT);
+    pub const PRESS_UP: Curve = Curve::tween(0.16, EASE_OUT);
+    pub const ENTER: Curve = Curve::tween(0.18, EASE_OUT);
+    pub const EXIT: Curve = Curve::tween(0.13, EASE_OUT);
+    pub const SWAP_ENTER: Curve = Curve::tween(0.16, EASE_OUT);
+    pub const SWAP_EXIT: Curve = Curve::tween(0.11, EASE_OUT);
+    pub const GLIDE: Curve = Curve::tween(0.20, EASE_IN_OUT);
+
+    /// Critically damped, interruptible spring for the floating pill capsule morphs.
+    pub const PILL_MORPH: Spring = Spring::new(0.24, 0.0);
+
+    /// Gentle GPU opacity pulse for active async work; rests at full opacity under Reduce Motion.
+    pub const PULSE_DOT: LoopSpec = LoopSpec::opacity(1.2, 0.0, 1.0, 0.35);
+
+    /// Tactile press scale (0.97) for compact custom buttons and chips.
+    pub fn tactile(node: El) -> El {
+        node.press_scale(0.97).press_motion(PRESS_DOWN, PRESS_UP)
+    }
+
+    /// Subtler press scale (0.985) for wider interactive rows and cards.
+    pub fn tactile_card(node: El) -> El {
+        node.press_scale(0.985).press_motion(PRESS_DOWN, PRESS_UP)
+    }
+
+    /// Vertical 6 pt slide + fade for inline disclosures, alerts, and newly added rows.
+    pub fn reveal_up(node: El) -> El {
+        node.transition(Transition::offset(0.0, 6.0).combined(Transition::opacity()))
+            .transition_motion(ENTER, EXIT)
+    }
+
+    /// Subtle scale (0.95) + fade for chips, tags, and confirmation marks (never scale(0)).
+    pub fn pop_subtle(node: El) -> El {
+        node.transition(Transition::scale(0.95).combined(Transition::opacity()))
+            .transition_motion(ENTER, EXIT)
+    }
+
+    /// Soft in-place replacement (1.5 pt blur + 0.96 scale + fade) to mask crossfade overlap.
+    pub fn soft_swap(node: El) -> El {
+        node.transition(Transition::blur_replace())
+            .transition_motion(SWAP_ENTER, SWAP_EXIT)
+    }
+}
 
 /// The palette and kit one view paints with.
 pub(crate) struct Paint {
@@ -74,6 +127,11 @@ pub(crate) fn chip(p: &StepPalette, label: &str) -> El {
 /// A round status dot.
 pub(crate) fn dot(color: Color, size: f32) -> El {
     el().size(size, size).radius(size / 2.0).fill(color).a11y_hidden()
+}
+
+/// A gently breathing status dot for active async work (holds steady opacity under Reduce Motion).
+pub(crate) fn pulse_dot(color: Color, size: f32) -> El {
+    dot(color, size).looping(anim::PULSE_DOT)
 }
 
 pub(crate) fn glyph(i: &'static Icon, size: f32, color: Color) -> El {

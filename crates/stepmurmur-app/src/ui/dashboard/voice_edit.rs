@@ -4,7 +4,7 @@ use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
 
 use super::super::model::{Choice, DashboardState, UiAction, VoiceEditStatus};
-use super::super::parts::{Paint, card, card_header, dot, eyebrow, glyph};
+use super::super::parts::{Paint, anim, card, card_header, eyebrow, glyph, pulse_dot};
 use super::page;
 use crate::theme::{StepPalette, icons, ty};
 
@@ -83,22 +83,24 @@ fn studio(s: &DashboardState, paint: &Paint) -> El {
 }
 
 fn prompt_chip(p: &StepPalette, i: usize, label: &'static str, prompt: &'static str, chosen: bool) -> El {
-    row()
-        .key(format!("prompt-{i}"))
-        .role("button")
-        .label(label)
-        .help(prompt)
-        .focusable(true)
-        .checked(chosen)
-        .h(26.0)
-        .px(10.0)
-        .center()
-        .radius(13.0)
-        .border(1.0, if chosen { p.signal_blue } else { p.border })
-        .hover(p.hover())
-        .press(p.pressed())
-        .on_press(move |s: &mut DashboardState| s.drafts.edit_instruction.replace_text(prompt))
-        .child(text(label).font(ty::CAPTION).color(if chosen { p.link() } else { p.ink_secondary }).a11y_hidden())
+    anim::tactile(
+        row()
+            .key(format!("prompt-{i}"))
+            .role("button")
+            .label(label)
+            .help(prompt)
+            .focusable(true)
+            .checked(chosen)
+            .h(26.0)
+            .px(10.0)
+            .center()
+            .radius(13.0)
+            .border(1.0, if chosen { p.signal_blue } else { p.border })
+            .hover(p.hover())
+            .press(p.pressed())
+            .on_press(move |s: &mut DashboardState| s.drafts.edit_instruction.replace_text(prompt))
+            .child(text(label).font(ty::CAPTION).color(if chosen { p.link() } else { p.ink_secondary }).a11y_hidden()),
+    )
 }
 
 fn output(s: &DashboardState, paint: &Paint) -> El {
@@ -108,15 +110,15 @@ fn output(s: &DashboardState, paint: &Paint) -> El {
         VoiceEditStatus::Idle => c
             .child(card_header(p, "Result", None))
             .child(text("The rewritten text lands here.").font(ty::BODY).color(p.ink_tertiary)),
-        VoiceEditStatus::Running => c.child(card_header(p, "Result", None)).child(
+        VoiceEditStatus::Running => c.child(card_header(p, "Result", None)).child(anim::soft_swap(
             row()
                 .key("running")
                 .role("status")
                 .gap(8.0)
                 .center_y()
-                .child(dot(p.signal_blue, 8.0))
+                .child(pulse_dot(p.signal_blue, 8.0).key("running-dot"))
                 .child(text(format!("{} is rewriting", s.settings.llm_model.display())).font(ty::BODY).color(p.ink_secondary)),
-        ),
+        )),
         VoiceEditStatus::Done { output } => {
             let (copy, paste) = (output.clone(), output.clone());
             c.child(
@@ -141,7 +143,7 @@ fn output(s: &DashboardState, paint: &Paint) -> El {
                             .key("paste"),
                     ),
             )
-            .child(
+            .child(anim::reveal_up(
                 col()
                     .key("output")
                     .w_full()
@@ -149,9 +151,9 @@ fn output(s: &DashboardState, paint: &Paint) -> El {
                     .radius(6.0)
                     .fill(p.cloud_mist)
                     .child(text(output).font(ty::BODY_LARGE).color(p.ink).wrap().w_full().selectable(true)),
-            )
+            ))
         }
-        VoiceEditStatus::Failed { message } => c.child(card_header(p, "Result", None)).child(
+        VoiceEditStatus::Failed { message } => c.child(card_header(p, "Result", None)).child(anim::reveal_up(
             row()
                 .key("failed")
                 .role("alert")
@@ -167,6 +169,6 @@ fn output(s: &DashboardState, paint: &Paint) -> El {
                         .build(k)
                         .key("retry"),
                 ),
-        ),
+        )),
     }
 }

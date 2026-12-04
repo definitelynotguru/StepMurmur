@@ -7,7 +7,7 @@ mod settings;
 mod sidebar;
 mod voice_edit;
 
-use rune::{Cx, El, ScrollSpec, col, row, text};
+use rune::{Cx, El, ScrollSpec, Transition, col, row, text};
 
 use super::model::{DashboardState, NavTab, ThemeMode};
 use super::parts::Paint;
@@ -56,7 +56,7 @@ fn page(p: &StepPalette, key: &str, title: &str, detail: &str, aside: Option<El>
     if let Some(aside) = aside {
         header = header.child(aside);
     }
-    col().key(key).w_full().h_full().min_h(0.0).child(header).child(
+    col().key(key).transition(Transition::none()).w_full().h_full().min_h(0.0).child(header).child(
         col()
             .key("scroll")
             .w_full()

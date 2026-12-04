@@ -7,7 +7,7 @@ use super::super::model::{
     AsrMode, Channel, Choice, ConnectionStatus, DashboardSettings, DashboardState, Hotkey, Language, LlmModel, Picker,
     ThemeMode,
 };
-use super::super::parts::{Paint, blue_tag, card, card_header, chip, hairline, setting_row, tag};
+use super::super::parts::{Paint, anim, blue_tag, card, card_header, chip, hairline, setting_row, tag};
 use super::page;
 use crate::theme::{StepPalette, icons, ty};
 
@@ -134,21 +134,28 @@ fn api(s: &DashboardState, paint: &Paint) -> El {
                 .key("test-connection"),
         );
     let status = match &s.connection {
-        ConnectionStatus::Untested if s.api_key_saved => chip(p, "Not tested"),
-        ConnectionStatus::Untested => chip(p, "No key saved"),
-        ConnectionStatus::Testing => blue_tag(p, "TESTING"),
+        ConnectionStatus::Untested if s.api_key_saved => row().child(anim::soft_swap(chip(p, "Not tested").key("badge-untested"))),
+        ConnectionStatus::Untested => row().child(anim::soft_swap(chip(p, "No key saved").key("badge-no-key"))),
+        ConnectionStatus::Testing => row().child(anim::soft_swap(blue_tag(p, "TESTING").key("badge-testing"))),
         ConnectionStatus::Connected { balance } => {
-            let mut r = row().gap(8.0).center_y().child(tag("CONNECTED", p.success, p.success.alpha(0.14)));
+            let mut r = row()
+                .gap(8.0)
+                .center_y()
+                .child(anim::soft_swap(tag("CONNECTED", p.success, p.success.alpha(0.14)).key("badge-connected")));
             if let Some(balance) = balance {
-                r = r.child(text(format!("Balance {balance}")).key("balance").font(ty::MONO).color(p.ink_secondary));
+                r = r.child(anim::soft_swap(
+                    text(format!("Balance {balance}")).key("balance").font(ty::MONO).color(p.ink_secondary),
+                ));
             }
             r
         }
         ConnectionStatus::Failed { message } => row()
             .gap(8.0)
             .center_y()
-            .child(tag("FAILED", p.danger, p.danger.alpha(0.14)))
-            .child(text(message).role("alert").font(ty::CAPTION).color(p.ink_secondary).shrink().truncate()),
+            .child(anim::soft_swap(tag("FAILED", p.danger, p.danger.alpha(0.14)).key("badge-failed")))
+            .child(anim::soft_swap(
+                text(message).key("error-detail").role("alert").font(ty::CAPTION).color(p.ink_secondary).shrink().truncate(),
+            )),
     };
     section(
         p,
@@ -192,13 +199,13 @@ fn speech(s: &DashboardState, paint: &Paint, layer: &mut Vec<El>) -> El {
         ),
     ];
     if settings.asr_mode == AsrMode::Ws {
-        rows.push(setting_row(
+        rows.push(anim::reveal_up(setting_row(
             p,
             "second-pass",
             "Second-pass rerun on commit",
             "Re-recognise each finished sentence in full for a cleaner final text.",
             switch(paint, "Second-pass rerun on commit", settings.second_pass, |c| c.second_pass = !c.second_pass),
-        ));
+        )));
     }
     section(p, "speech", "Speech recognition", None, rows)
 }

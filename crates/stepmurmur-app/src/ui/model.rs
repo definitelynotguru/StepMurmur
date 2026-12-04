@@ -51,6 +51,8 @@ pub struct PillState {
     pub phase: PillPhase,
     /// The dictation hotkey as the pill's keycap shows it, e.g. `"R-Alt"`.
     pub hotkey_hint: String,
+    /// Mirrors the user's Reduce Motion preference into the floating pill overlay.
+    pub reduce_motion: bool,
     /// Smoothed input RMS, 0 to 1, published at audio rate without rebuilding the view.
     pub level: Live<f32>,
     /// The waveform's bar scales, 0 to 1, staggered by the producer.
@@ -68,6 +70,7 @@ impl PillState {
         PillState {
             phase: PillPhase::Idle,
             hotkey_hint: hotkey_hint.into(),
+            reduce_motion: false,
             level: Live::new(0.0),
             bar_levels: std::array::from_fn(|_| Live::new(BAR_REST)),
             partial_text: LiveText::new(""),

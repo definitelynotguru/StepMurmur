@@ -1101,8 +1101,11 @@ impl Controller {
         };
         let _ = is_hands_free;
 
-        self.pill_handle.update(move |pill, _| {
-            pill.phase = pill_phase;
+        self.pill_handle.update(move |pill, tx| {
+            if pill.phase != pill_phase {
+                tx.animated();
+                pill.phase = pill_phase;
+            }
         });
         if !pill_visible {
             if is_idle {
@@ -1694,7 +1697,8 @@ impl Controller {
             Ok(c) => c,
             Err(err) => {
                 let message = err.to_string();
-                self.app_handle.update(move |ui, _| {
+                self.app_handle.update(move |ui, tx| {
+                    tx.animated();
                     ui.connection = ConnectionStatus::Failed { message };
                 });
                 return;
@@ -1709,7 +1713,8 @@ impl Controller {
                     message: err.to_string(),
                 },
             };
-            ctrl.app_handle.update(move |ui, _| {
+            ctrl.app_handle.update(move |ui, tx| {
+                tx.animated();
                 ui.connection = status;
             });
         });
@@ -1721,7 +1726,8 @@ impl Controller {
             Ok(c) => c,
             Err(err) => {
                 let message = err.to_string();
-                self.app_handle.update(move |ui, _| {
+                self.app_handle.update(move |ui, tx| {
+                    tx.animated();
                     ui.voice_edit = VoiceEditStatus::Failed { message };
                 });
                 return;
@@ -1754,14 +1760,16 @@ impl Controller {
                             tracing::warn!("failed to save studio voice edit take: {err}");
                         }
                     }
-                    ctrl.app_handle.update(move |ui, _| {
+                    ctrl.app_handle.update(move |ui, tx| {
+                        tx.animated();
                         ui.voice_edit = VoiceEditStatus::Done { output };
                     });
                     ctrl.refresh_dashboard_history();
                 }
                 Err(err) => {
                     let message = err.to_string();
-                    ctrl.app_handle.update(move |ui, _| {
+                    ctrl.app_handle.update(move |ui, tx| {
+                        tx.animated();
                         ui.voice_edit = VoiceEditStatus::Failed { message };
                     });
                 }
@@ -1802,9 +1810,11 @@ impl Controller {
             )
         };
 
+        let reduce_motion = new_settings.reduce_motion;
         self.app_handle.set_color_scheme(scheme);
         self.pill_handle.update(move |pill, _| {
             pill.hotkey_hint = hint;
+            pill.reduce_motion = reduce_motion;
         });
 
         let ctrl = Arc::clone(self);
