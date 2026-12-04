@@ -3488,22 +3488,6 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=579565039d2920c60641f24608928ddd0286ee68#579565039d2920c60641f24608928ddd0286ee68"
 
 [[package]]
-name = "rune-notify"
-version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=579565039d2920c60641f24608928ddd0286ee68#579565039d2920c60641f24608928ddd0286ee68"
-dependencies = [
- "async-channel",
- "async-io",
- "block2 0.6.2",
- "futures-lite",
- "objc2 0.6.5",
- "windows",
- "windows-core",
- "windows-registry",
- "zbus",
-]
-
-[[package]]
 name = "rune-spell"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=579565039d2920c60641f24608928ddd0286ee68#579565039d2920c60641f24608928ddd0286ee68"
@@ -4042,7 +4026,6 @@ dependencies = [
  "evdev",
  "rune",
  "rune-kit",
- "rune-notify",
  "serde",
  "serde_json",
  "stepmurmur-core",

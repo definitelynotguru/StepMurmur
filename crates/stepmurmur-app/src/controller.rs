@@ -2,7 +2,7 @@
 //! services (audio capture, evdev hotkeys, Wayland paste, tray icon, and single-instance IPC).
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rune::{AppHandle, ColorScheme, Live, LiveText, OverlayHandle, Tray, TrayEvent, TrayItem, TraySpec};
@@ -24,7 +24,9 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::platform::audio::{AudioCapture, EarconPlayer, InputDevice, list_input_devices};
 use crate::platform::hotkeys::{GlobalHotkeyListener, HotkeyEvent};
-use crate::platform::injector::{capture_focused_context, paste_into_focused_window, set_clipboard_text};
+use crate::platform::injector::{
+    capture_focused_context, capture_window_context, paste_into_focused_window, set_clipboard_text,
+};
 use crate::platform::ipc::{IpcCommand, SingleInstanceServer, socket_path};
 use crate::theme;
 use crate::ui::model::{
@@ -469,6 +471,22 @@ impl ActiveStreamControl {
     }
 }
 
+/// Ordered dictation/pill commands drained sequentially on a single worker so rapid
+/// push-to-talk presses, double-taps, and Escape cancels never reorder or race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LifecycleCommand {
+    DictatePttDown,
+    DictatePttUp,
+    DictateHandsFreeToggle,
+    VoiceEditPttDown,
+    VoiceEditPttUp,
+    ToggleHandsFree,
+    ToggleVoiceEdit,
+    StopDictation,
+    Cancel,
+    DismissCard,
+}
+
 struct ControllerState {
     config: AppConfig,
     store: Store,
@@ -479,6 +497,7 @@ struct ControllerState {
     active_stream: Option<ActiveStreamControl>,
     input_devices: Vec<InputDevice>,
     pill_visible: bool,
+    dark_tray: bool,
     hotkeys: Option<GlobalHotkeyListener>,
     ipc: Option<SingleInstanceServer>,
 }
@@ -493,6 +512,7 @@ pub struct Controller {
     pill_handle: OverlayHandle<PillState>,
     pill_live: PillLiveHandles,
     tray: Mutex<Option<Tray>>,
+    lifecycle_tx: Mutex<Option<std::sync::mpsc::Sender<LifecycleCommand>>>,
     services_started: AtomicBool,
     quitting: AtomicBool,
 }
@@ -514,6 +534,7 @@ impl Controller {
 
         let earcons = EarconPlayer::new(config.earcons_enabled);
         let pill_visible = config.pill_visible;
+        let dark_tray = config.theme != ThemePreference::Light;
 
         Self {
             rt,
@@ -527,6 +548,7 @@ impl Controller {
                 active_stream: None,
                 input_devices: Vec::new(),
                 pill_visible,
+                dark_tray,
                 hotkeys: None,
                 ipc: None,
             }),
@@ -535,6 +557,7 @@ impl Controller {
             pill_handle,
             pill_live,
             tray: Mutex::new(None),
+            lifecycle_tx: Mutex::new(None),
             services_started: AtomicBool::new(false),
             quitting: AtomicBool::new(false),
         }
@@ -639,6 +662,7 @@ impl Controller {
     /// Cleanly tears down platform services on app exit.
     pub fn shutdown(&self) {
         self.quitting.store(true, Ordering::Release);
+        lock(&self.lifecycle_tx).take();
         let (audio, stream, hotkeys, ipc) = {
             let mut st = lock(&self.state);
             (
@@ -664,13 +688,43 @@ impl Controller {
 
     // ── Platform Event Handlers ────────────────────────────────────────────────────────────
 
-    pub fn handle_hotkey(self: &Arc<Self>, event: HotkeyEvent) {
-        match event {
-            HotkeyEvent::DictatePttDown => {
-                let ctrl = Arc::clone(self);
-                self.rt.spawn_blocking(move || ctrl.start_dictation(false));
+    fn enqueue_lifecycle(self: &Arc<Self>, command: LifecycleCommand) {
+        if self.is_quitting() {
+            return;
+        }
+        let sender = {
+            let mut slot = lock(&self.lifecycle_tx);
+            if let Some(tx) = slot.as_ref() {
+                tx.clone()
+            } else {
+                let (tx, rx) = std::sync::mpsc::channel::<LifecycleCommand>();
+                let weak: Weak<Controller> = Arc::downgrade(self);
+                let spawned = std::thread::Builder::new()
+                    .name("stepmurmur-lifecycle".to_owned())
+                    .spawn(move || {
+                        while let Ok(cmd) = rx.recv() {
+                            let Some(ctrl) = weak.upgrade() else { break };
+                            if ctrl.is_quitting() {
+                                break;
+                            }
+                            ctrl.run_lifecycle_command(cmd);
+                        }
+                    });
+                if let Err(err) = spawned {
+                    tracing::warn!("failed to start lifecycle worker thread: {err}");
+                    return;
+                }
+                *slot = Some(tx.clone());
+                tx
             }
-            HotkeyEvent::DictatePttUp => {
+        };
+        let _ = sender.send(command);
+    }
+
+    fn run_lifecycle_command(self: &Arc<Self>, command: LifecycleCommand) {
+        match command {
+            LifecycleCommand::DictatePttDown => self.start_dictation(false),
+            LifecycleCommand::DictatePttUp => {
                 let is_ptt = matches!(
                     lock(&self.state).machine.phase,
                     DictationPhase::Listening {
@@ -679,11 +733,10 @@ impl Controller {
                     }
                 );
                 if is_ptt {
-                    let ctrl = Arc::clone(self);
-                    self.rt.spawn_blocking(move || ctrl.stop_dictation());
+                    self.stop_dictation();
                 }
             }
-            HotkeyEvent::DictateHandsFreeToggle => {
+            LifecycleCommand::DictateHandsFreeToggle => {
                 let phase = lock(&self.state).machine.phase.clone();
                 match phase {
                     DictationPhase::Listening {
@@ -696,20 +749,15 @@ impl Controller {
                         kind: CaptureKind::Dictation { hands_free: true },
                         ..
                     } => {
-                        let ctrl = Arc::clone(self);
-                        self.rt.spawn_blocking(move || ctrl.stop_dictation());
+                        self.stop_dictation();
                     }
                     _ => {
-                        let ctrl = Arc::clone(self);
-                        self.rt.spawn_blocking(move || ctrl.start_dictation(true));
+                        self.start_dictation(true);
                     }
                 }
             }
-            HotkeyEvent::VoiceEditPttDown => {
-                let ctrl = Arc::clone(self);
-                self.rt.spawn_blocking(move || ctrl.start_voice_edit());
-            }
-            HotkeyEvent::VoiceEditPttUp => {
+            LifecycleCommand::VoiceEditPttDown => self.start_voice_edit(),
+            LifecycleCommand::VoiceEditPttUp => {
                 let is_ve = matches!(
                     lock(&self.state).machine.phase,
                     DictationPhase::Listening {
@@ -718,13 +766,52 @@ impl Controller {
                     }
                 );
                 if is_ve {
-                    let ctrl = Arc::clone(self);
-                    self.rt.spawn_blocking(move || ctrl.stop_dictation());
+                    self.stop_dictation();
                 }
             }
-            HotkeyEvent::Cancel => {
+            LifecycleCommand::ToggleHandsFree => {
+                let is_listening = matches!(lock(&self.state).machine.phase, DictationPhase::Listening { .. });
+                if is_listening {
+                    self.stop_dictation();
+                } else {
+                    self.start_dictation(true);
+                }
+            }
+            LifecycleCommand::ToggleVoiceEdit => {
+                let is_listening = matches!(lock(&self.state).machine.phase, DictationPhase::Listening { .. });
+                if is_listening {
+                    self.stop_dictation();
+                } else {
+                    self.start_voice_edit();
+                }
+            }
+            LifecycleCommand::StopDictation => self.stop_dictation(),
+            LifecycleCommand::Cancel => {
                 self.dispatch_machine(DictationEvent::Cancel);
             }
+            LifecycleCommand::DismissCard => {
+                let is_error = matches!(lock(&self.state).machine.phase, DictationPhase::Error { .. });
+                if is_error {
+                    self.dispatch_machine(DictationEvent::Cancel);
+                } else {
+                    self.dispatch_machine(DictationEvent::DismissCard);
+                }
+            }
+        }
+    }
+
+    pub fn handle_hotkey(self: &Arc<Self>, event: HotkeyEvent) {
+        match event {
+            HotkeyEvent::DictatePttDown => self.enqueue_lifecycle(LifecycleCommand::DictatePttDown),
+            HotkeyEvent::DictatePttUp => self.enqueue_lifecycle(LifecycleCommand::DictatePttUp),
+            HotkeyEvent::DictateHandsFreeToggle => {
+                self.enqueue_lifecycle(LifecycleCommand::DictateHandsFreeToggle)
+            }
+            HotkeyEvent::VoiceEditPttDown => {
+                self.enqueue_lifecycle(LifecycleCommand::VoiceEditPttDown)
+            }
+            HotkeyEvent::VoiceEditPttUp => self.enqueue_lifecycle(LifecycleCommand::VoiceEditPttUp),
+            HotkeyEvent::Cancel => self.enqueue_lifecycle(LifecycleCommand::Cancel),
             HotkeyEvent::Status(msg) => {
                 tracing::info!(target: "stepmurmur::hotkeys", "{msg}");
             }
@@ -863,11 +950,16 @@ impl Controller {
                 }
             }
             UiAction::SaveApiKey(key) => {
-                let mut st = lock(&self.state);
-                st.config.api_key = key;
-                if let Err(err) = st.config.save() {
-                    tracing::warn!("failed to save API key to config: {err}");
-                }
+                let snapshot = {
+                    let mut st = lock(&self.state);
+                    st.config.api_key = key;
+                    st.config.clone()
+                };
+                self.rt.spawn_blocking(move || {
+                    if let Err(err) = snapshot.save() {
+                        tracing::warn!("failed to save API key to config: {err}");
+                    }
+                });
             }
             UiAction::TestConnection => {
                 self.run_connection_check();
@@ -881,13 +973,8 @@ impl Controller {
     pub fn handle_pill_action(self: &Arc<Self>, action: PillAction) {
         match action {
             PillAction::ToggleDictation => self.toggle_hands_free_dictation(),
-            PillAction::StopDictation => {
-                let ctrl = Arc::clone(self);
-                self.rt.spawn_blocking(move || ctrl.stop_dictation());
-            }
-            PillAction::Cancel => {
-                self.dispatch_machine(DictationEvent::Cancel);
-            }
+            PillAction::StopDictation => self.enqueue_lifecycle(LifecycleCommand::StopDictation),
+            PillAction::Cancel => self.enqueue_lifecycle(LifecycleCommand::Cancel),
             PillAction::OpenDashboard => {
                 self.app_handle.open();
             }
@@ -898,51 +985,28 @@ impl Controller {
             }
             PillAction::PasteText(text) => {
                 let restore = lock(&self.state).config.restore_clipboard;
-                self.dispatch_machine(DictationEvent::DismissCard);
+                self.enqueue_lifecycle(LifecycleCommand::DismissCard);
                 self.rt.spawn_blocking(move || {
-                    let ctx = capture_focused_context();
+                    let ctx = capture_window_context(false);
                     paste_into_focused_window(&text, ctx.is_terminal, restore);
                 });
             }
-            PillAction::DismissCard => {
-                let is_error = matches!(lock(&self.state).machine.phase, DictationPhase::Error { .. });
-                if is_error {
-                    self.dispatch_machine(DictationEvent::Cancel);
-                } else {
-                    self.dispatch_machine(DictationEvent::DismissCard);
-                }
-            }
+            PillAction::DismissCard => self.enqueue_lifecycle(LifecycleCommand::DismissCard),
         }
     }
 
     // ── Dictation Lifecycle ────────────────────────────────────────────────────────────────
 
     fn toggle_hands_free_dictation(self: &Arc<Self>) {
-        let ctrl = Arc::clone(self);
-        self.rt.spawn_blocking(move || {
-            let is_listening = matches!(lock(&ctrl.state).machine.phase, DictationPhase::Listening { .. });
-            if is_listening {
-                ctrl.stop_dictation();
-            } else {
-                ctrl.start_dictation(true);
-            }
-        });
+        self.enqueue_lifecycle(LifecycleCommand::ToggleHandsFree);
     }
 
     fn toggle_voice_edit(self: &Arc<Self>) {
-        let ctrl = Arc::clone(self);
-        self.rt.spawn_blocking(move || {
-            let is_listening = matches!(lock(&ctrl.state).machine.phase, DictationPhase::Listening { .. });
-            if is_listening {
-                ctrl.stop_dictation();
-            } else {
-                ctrl.start_voice_edit();
-            }
-        });
+        self.enqueue_lifecycle(LifecycleCommand::ToggleVoiceEdit);
     }
 
     fn start_dictation(self: &Arc<Self>, hands_free: bool) {
-        let context = capture_focused_context();
+        let context = capture_window_context(false);
         let has_api_key = lock(&self.state).config.effective_api_key().is_some();
         self.dispatch_machine(DictationEvent::StartDictation {
             hands_free,
@@ -1684,8 +1748,8 @@ impl Controller {
         });
     }
 
-    fn apply_settings_change(&self, new_settings: DashboardSettings) {
-        let (scheme, hint, dark_tray) = {
+    fn apply_settings_change(self: &Arc<Self>, new_settings: DashboardSettings) {
+        let (scheme, hint, tray_theme_change, config_snapshot) = {
             let mut st = lock(&self.state);
             apply_dashboard_settings(&mut st.config, &new_settings);
             // Store the underlying device ID when the user selected a device label.
@@ -1697,18 +1761,23 @@ impl Controller {
             {
                 st.config.audio_device = dev.id.clone();
             }
-            if let Err(err) = st.config.save() {
-                tracing::warn!("failed to persist config: {err}");
-            }
             let earcons_enabled = st.config.earcons_enabled;
             st.earcons.set_enabled(earcons_enabled);
             if let Some(hotkeys) = &st.hotkeys {
                 hotkeys.set_keys(st.config.hotkeys.dictate_key, st.config.hotkeys.voice_edit_key);
             }
+            let dark_tray = st.config.theme != ThemePreference::Light;
+            let tray_theme_change = if dark_tray != st.dark_tray {
+                st.dark_tray = dark_tray;
+                Some(dark_tray)
+            } else {
+                None
+            };
             (
                 theme_to_color_scheme(st.config.theme),
                 new_settings.dictate_hotkey.keycap().to_string(),
-                st.config.theme != ThemePreference::Light,
+                tray_theme_change,
+                st.config.clone(),
             )
         };
 
@@ -1716,35 +1785,48 @@ impl Controller {
         self.pill_handle.update(move |pill, _| {
             pill.hotkey_hint = hint;
         });
-        if let Some(tray) = lock(&self.tray).as_ref() {
-            let _ = tray.set_icon(theme::tray_icon(32, dark_tray));
-        }
+
+        let ctrl = Arc::clone(self);
+        self.rt.spawn_blocking(move || {
+            if let Err(err) = config_snapshot.save() {
+                tracing::warn!("failed to persist config: {err}");
+            }
+            if let Some(dark_tray) = tray_theme_change
+                && let Some(tray) = lock(&ctrl.tray).as_ref()
+            {
+                let _ = tray.set_icon(theme::tray_icon(32, dark_tray));
+            }
+        });
     }
 
-    fn set_pill_visible(&self, visible: bool) {
-        {
+    fn set_pill_visible(self: &Arc<Self>, visible: bool) {
+        let config_snapshot = {
             let mut st = lock(&self.state);
             st.pill_visible = visible;
             st.config.pill_visible = visible;
-            if let Err(err) = st.config.save() {
-                tracing::warn!("failed to save pill visibility: {err}");
-            }
-        }
+            st.config.clone()
+        };
         if visible {
             self.pill_handle.show();
         } else {
             self.pill_handle.hide();
         }
-        if let Some(tray) = lock(&self.tray).as_ref() {
-            tray.set_menu(build_tray_menu(visible));
-        }
+        let ctrl = Arc::clone(self);
+        self.rt.spawn_blocking(move || {
+            if let Err(err) = config_snapshot.save() {
+                tracing::warn!("failed to save pill visibility: {err}");
+            }
+            if let Some(tray) = lock(&ctrl.tray).as_ref() {
+                tray.set_menu(build_tray_menu(visible));
+            }
+        });
     }
 
     fn hide_dashboard_and_paste(&self, text: String, restore_clipboard: bool) {
         self.app_handle.hide();
         self.rt.spawn_blocking(move || {
             std::thread::sleep(PASTE_FOCUS_SETTLE);
-            let ctx = capture_focused_context();
+            let ctx = capture_window_context(false);
             paste_into_focused_window(&text, ctx.is_terminal, restore_clipboard);
         });
     }

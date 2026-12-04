@@ -33,7 +33,8 @@ pub fn view_pill(s: &PillState, _cx: &mut Cx<PillState>) -> El {
         }
         PillPhase::Error { message } => error(&paint.p, message),
     };
-    col().key("pill-root").w_full().h_full().center().child(pill)
+    // Bottom-align inside the overlay so the pill rests near the bottom edge and grows upward.
+    col().key("pill-root").w_full().h_full().items_center().justify_end().pb(6.0).child(pill)
 }
 
 /// The pill's ground. Keyed the same in every phase, so its size springs between them.
@@ -51,15 +52,14 @@ fn shell(p: &StepPalette, base: El, radius: f32) -> El {
         .motion(motion::SNAPPY)
 }
 
-/// Six dots that move the overlay.
+/// Subtle six-dot visual anchor on the left edge of the capsule.
+///
+/// Wayland `zwlr_layer_surface_v1` surfaces are edge-anchored rather than compositor-draggable,
+/// so the grip intentionally does not invoke `window_drag()`.
 fn grip(p: &StepPalette) -> El {
     let dots = || row().gap(2.0).child(dot(p.ink_tertiary, 2.0)).child(dot(p.ink_tertiary, 2.0));
     col()
         .key("grip")
-        .hit()
-        .window_drag()
-        .role("button")
-        .label("Move")
         .w(12.0)
         .h(24.0)
         .center()
@@ -68,6 +68,7 @@ fn grip(p: &StepPalette) -> El {
         .child(dots())
         .child(dots())
         .child(dots())
+        .a11y_hidden()
 }
 
 fn pill_button(p: &StepPalette, key: &str, icon: &'static Icon, label: &str, action: PillAction) -> El {

@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use rune::{
     Align, App, AppSpec, KeyPolicy, OverlayInput, OverlayLevel, OverlayOptions, OverlayPlacement,
-    OverlaySpec, RunOptions, ScreenEdge, WindowSpec,
+    OverlaySpec, RunOptions, ScreenEdge, WaylandLayer, WindowSpec,
 };
 use stepmurmur_app::controller::{
     Controller, PillLiveHandles, build_initial_dashboard_state, code_to_hotkey, theme_to_color_scheme,
@@ -18,8 +18,8 @@ use stepmurmur_core::config::{AppConfig, db_path};
 use stepmurmur_core::store::Store;
 
 const APP_ID: &str = "ai.stepmurmur.app";
-const WINDOW_SIZE: (f32, f32) = (1100.0, 720.0);
-const WINDOW_MIN_SIZE: (f32, f32) = (860.0, 560.0);
+const WINDOW_SIZE: (f32, f32) = (1040.0, 650.0);
+const WINDOW_MIN_SIZE: (f32, f32) = (820.0, 520.0);
 const PILL_OVERLAY_SIZE: (f32, f32) = (440.0, 260.0);
 
 const RUNE_TOOLING_FLAGS: &[&str] = &[
@@ -218,21 +218,21 @@ fn main() {
             };
 
             let app_handle = app.handle();
-            let pill_spec = OverlaySpec::new("stepmurmur-pill", PILL_OVERLAY_SIZE, view_pill).options(
-                OverlayOptions {
+            let pill_spec = OverlaySpec::new("stepmurmur-pill", PILL_OVERLAY_SIZE, view_pill)
+                .options(OverlayOptions {
                     placement: Some(OverlayPlacement::Edge {
                         edge: ScreenEdge::Bottom,
-                        margin: 22.0,
+                        margin: 16.0,
                         align: Align::Center,
                         inset: 0.0,
                     }),
                     input: OverlayInput::Regions,
-                    level: OverlayLevel::AboveOverlays,
+                    level: OverlayLevel::Status,
                     keys: KeyPolicy::None,
                     prewarm: true,
                     ..Default::default()
-                },
-            );
+                })
+                .wayland_layer(WaylandLayer::Top);
             let pill_handle = app.overlay(pill_spec, pill_state);
             if pill_visible {
                 pill_handle.show();

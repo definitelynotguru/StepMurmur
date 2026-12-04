@@ -101,16 +101,25 @@ pub fn set_clipboard_text(text: &str) -> bool {
     written && wait_bounded(&mut child, CLIPBOARD_TIMEOUT).is_some_and(|status| status.success())
 }
 
-/// Best-effort capture of the focused window on KDE Wayland plus the primary selection.
-pub fn capture_focused_context() -> WindowContext {
+/// Best-effort capture of the focused window on KDE Wayland, optionally reading the Wayland
+/// primary selection. Normal dictation skips the primary-selection round-trip so push-to-talk
+/// starts immediately; Voice Edit requests it to capture highlighted text.
+pub fn capture_window_context(include_selection: bool) -> WindowContext {
     let mut context = WindowContext::default();
     if let Some(kdotool) = which("kdotool") {
         context.app_name = kdotool_query(&kdotool, "getwindowclassname");
         context.window_title = kdotool_query(&kdotool, "getwindowname");
     }
     context.is_terminal = is_terminal_app(&context.app_name, &context.window_title);
-    context.selected_text = get_primary_selection();
+    if include_selection {
+        context.selected_text = get_primary_selection();
+    }
     context
+}
+
+/// Best-effort capture of the focused window on KDE Wayland plus the primary selection.
+pub fn capture_focused_context() -> WindowContext {
+    capture_window_context(true)
 }
 
 fn kdotool_query(kdotool: &Path, method: &str) -> String {
