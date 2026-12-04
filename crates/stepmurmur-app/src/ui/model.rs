@@ -147,8 +147,9 @@ choice!(
 );
 
 choice!(AsrMode {
-    Sse => "StepAudio 3 ASR Max (SSE)",
-    Ws => "StepAudio 2.5 Stream (WS)",
+    Sse25 => "StepAudio 2.5 (SSE)",
+    Sse3Max => "StepAudio 3 Max (SSE)",
+    Ws => "StepAudio 2.5 (WS)",
 });
 
 choice!(Language {
@@ -197,7 +198,8 @@ impl AsrMode {
     /// The model name, as the sidebar and the pill show it.
     pub fn model(self) -> &'static str {
         match self {
-            AsrMode::Sse => "StepAudio 3 ASR",
+            AsrMode::Sse25 => "StepAudio 2.5 ASR",
+            AsrMode::Sse3Max => "StepAudio 3 ASR",
             AsrMode::Ws => "StepAudio 2.5 Stream",
         }
     }
@@ -293,7 +295,7 @@ impl Default for DashboardSettings {
     fn default() -> Self {
         DashboardSettings {
             channel: Channel::StepPlanAi,
-            asr_mode: AsrMode::Sse,
+            asr_mode: AsrMode::Sse25,
             language: Language::Auto,
             itn: true,
             second_pass: false,
@@ -463,7 +465,7 @@ impl DashboardState {
             id: id.into(),
             when: when.into(),
             app: app.into(),
-            model: "StepAudio 3 ASR".into(),
+            model: "StepAudio 2.5 ASR".into(),
             preset: preset.into(),
             text: text.into(),
             raw_text: raw.map(Into::into),

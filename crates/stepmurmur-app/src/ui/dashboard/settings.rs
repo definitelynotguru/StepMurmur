@@ -179,7 +179,7 @@ fn speech(s: &DashboardState, paint: &Paint, layer: &mut Vec<El>) -> El {
             p,
             "asr-mode",
             "Mode",
-            "StepAudio 3 ASR transcribes each take in one pass. StepAudio 2.5 ASR streams text while you speak.",
+            "StepAudio 2.5 works on Step Plan and API. StepAudio 3 Max and live WS streaming require a Pay-as-you-go API channel.",
             segmented(paint, "Recognition mode", settings.asr_mode, |c, v: AsrMode| c.asr_mode = v),
         ),
         setting_row(p, "language", "Language", "Auto detects it per take.", language),

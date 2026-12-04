@@ -68,6 +68,10 @@ impl EndpointChannel {
         }
     }
 
+    pub fn is_step_plan(&self) -> bool {
+        matches!(self, Self::StepPlanGlobal | Self::StepPlanChina)
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             Self::StepPlanGlobal => "Step Plan (Global)",
@@ -83,8 +87,8 @@ impl EndpointChannel {
 #[serde(rename_all = "snake_case")]
 pub enum AsrSseModel {
     #[default]
-    StepAudio3Max,
     StepAudio25,
+    StepAudio3Max,
 }
 
 impl AsrSseModel {
@@ -114,7 +118,7 @@ pub enum AsrMode {
 impl Default for AsrMode {
     fn default() -> Self {
         Self::Sse {
-            model: AsrSseModel::StepAudio3Max,
+            model: AsrSseModel::StepAudio25,
         }
     }
 }
@@ -245,6 +249,34 @@ impl AppConfig {
 
     pub fn normalized_language(&self) -> Option<String> {
         non_empty_trimmed(&self.language).map(|s| s.to_ascii_lowercase())
+    }
+
+    /// Resolves the SSE ASR model supported by the active channel.
+    ///
+    /// Step Plan endpoints (`/step_plan/v1`) serve `stepaudio-2.5-asr` and return HTTP 404
+    /// for `stepaudio-3-asr-max`, so Step Plan channels always use `StepAudio25`.
+    pub fn effective_sse_model(&self) -> AsrSseModel {
+        if self.channel.is_step_plan() {
+            return AsrSseModel::StepAudio25;
+        }
+        match self.asr_mode {
+            AsrMode::Sse { model } => model,
+            AsrMode::Stream { .. } => AsrSseModel::StepAudio25,
+        }
+    }
+
+    /// Whether live WebSocket streaming can be used on the active channel.
+    pub fn effective_streaming(&self) -> bool {
+        self.asr_mode.is_streaming() && !self.channel.is_step_plan()
+    }
+
+    /// Resolves the concrete ASR model ID that will be sent to StepFun for the active channel.
+    pub fn effective_asr_model(&self) -> &str {
+        if self.effective_streaming() {
+            self.asr_mode.model_name()
+        } else {
+            self.effective_sse_model().as_str()
+        }
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
@@ -397,10 +429,11 @@ mod tests {
         assert_eq!(
             cfg.asr_mode,
             AsrMode::Sse {
-                model: AsrSseModel::StepAudio3Max
+                model: AsrSseModel::StepAudio25
             }
         );
-        assert_eq!(cfg.asr_mode.model_name(), "stepaudio-3-asr-max");
+        assert_eq!(cfg.asr_mode.model_name(), "stepaudio-2.5-asr");
+        assert_eq!(cfg.effective_asr_model(), "stepaudio-2.5-asr");
         assert!(!cfg.asr_mode.is_streaming());
         assert_eq!(cfg.language, "");
         assert!(cfg.enable_itn);
@@ -506,6 +539,46 @@ mod tests {
 
         let loaded = AppConfig::load_from(&path).unwrap();
         assert_eq!(loaded, cfg);
+    }
+
+    #[test]
+    fn step_plan_channels_resolve_to_stepaudio_25_asr() {
+        let legacy_step_plan = AppConfig {
+            channel: EndpointChannel::StepPlanGlobal,
+            asr_mode: AsrMode::Sse {
+                model: AsrSseModel::StepAudio3Max,
+            },
+            ..AppConfig::default()
+        };
+        assert_eq!(legacy_step_plan.effective_sse_model(), AsrSseModel::StepAudio25);
+        assert_eq!(legacy_step_plan.effective_asr_model(), "stepaudio-2.5-asr");
+        assert!(!legacy_step_plan.effective_streaming());
+
+        let step_plan_stream = AppConfig {
+            channel: EndpointChannel::StepPlanChina,
+            asr_mode: AsrMode::default_stream(),
+            ..AppConfig::default()
+        };
+        assert!(!step_plan_stream.effective_streaming());
+        assert_eq!(step_plan_stream.effective_asr_model(), "stepaudio-2.5-asr");
+
+        let payg_max = AppConfig {
+            channel: EndpointChannel::PayAsYouGoGlobal,
+            asr_mode: AsrMode::Sse {
+                model: AsrSseModel::StepAudio3Max,
+            },
+            ..AppConfig::default()
+        };
+        assert_eq!(payg_max.effective_sse_model(), AsrSseModel::StepAudio3Max);
+        assert_eq!(payg_max.effective_asr_model(), "stepaudio-3-asr-max");
+
+        let payg_stream = AppConfig {
+            channel: EndpointChannel::PayAsYouGoGlobal,
+            asr_mode: AsrMode::default_stream(),
+            ..AppConfig::default()
+        };
+        assert!(payg_stream.effective_streaming());
+        assert_eq!(payg_stream.effective_asr_model(), "stepaudio-2.5-asr-stream");
     }
 
     #[test]

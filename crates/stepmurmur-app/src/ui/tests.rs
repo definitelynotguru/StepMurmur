@@ -411,6 +411,8 @@ fn settings_controls_change_settings() {
 
     assert!(rt.find("second-pass").is_none(), "second pass is a streaming setting");
     click(&mut rt, "asr-mode/control/segment1");
+    assert_eq!(changed(&mut rt).asr_mode, AsrMode::Sse3Max);
+    click(&mut rt, "asr-mode/control/segment2");
     assert_eq!(changed(&mut rt).asr_mode, AsrMode::Ws);
     click(&mut rt, "second-pass/switch");
     assert!(changed(&mut rt).second_pass);

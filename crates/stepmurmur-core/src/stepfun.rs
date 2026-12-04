@@ -43,7 +43,7 @@ pub struct TranscribeOptions {
 impl Default for TranscribeOptions {
     fn default() -> Self {
         Self {
-            model: AsrSseModel::StepAudio3Max.as_str().to_string(),
+            model: AsrSseModel::StepAudio25.as_str().to_string(),
             language: String::new(),
             hotwords: Vec::new(),
             prompt: String::new(),
@@ -191,7 +191,7 @@ impl StepFunClient {
         F: FnMut(&str) + Send,
     {
         let model = if opts.model.trim().is_empty() {
-            AsrSseModel::StepAudio3Max.as_str().to_string()
+            AsrSseModel::StepAudio25.as_str().to_string()
         } else {
             opts.model.trim().to_string()
         };
@@ -926,7 +926,7 @@ mod tests {
 
             let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
             assert_eq!(parsed["audio"]["data"], BASE64.encode(b"\x01\x02\x03\x04"));
-            assert_eq!(parsed["audio"]["input"]["transcription"]["model"], "stepaudio-3-asr-max");
+            assert_eq!(parsed["audio"]["input"]["transcription"]["model"], "stepaudio-2.5-asr");
             assert_eq!(parsed["audio"]["input"]["transcription"]["language"], "en");
             assert_eq!(parsed["audio"]["input"]["transcription"]["enable_itn"], true);
             assert_eq!(parsed["audio"]["input"]["transcription"]["hotwords"][0], "StepMurmur");
@@ -959,7 +959,7 @@ mod tests {
         .unwrap();
 
         let opts = TranscribeOptions {
-            model: "stepaudio-3-asr-max".into(),
+            model: "stepaudio-2.5-asr".into(),
             language: "en".into(),
             hotwords: vec!["StepMurmur".into(), "  ".into()],
             prompt: String::new(),

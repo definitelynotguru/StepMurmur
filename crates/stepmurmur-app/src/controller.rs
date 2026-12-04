@@ -81,20 +81,24 @@ pub fn channel_from_ui(channel: Channel, existing: &EndpointChannel) -> Endpoint
 
 pub fn asr_mode_to_ui(mode: &CoreAsrMode) -> UiAsrMode {
     match mode {
-        CoreAsrMode::Sse { .. } => UiAsrMode::Sse,
+        CoreAsrMode::Sse {
+            model: AsrSseModel::StepAudio25,
+        } => UiAsrMode::Sse25,
+        CoreAsrMode::Sse {
+            model: AsrSseModel::StepAudio3Max,
+        } => UiAsrMode::Sse3Max,
         CoreAsrMode::Stream { .. } => UiAsrMode::Ws,
     }
 }
 
 pub fn asr_mode_from_ui(mode: UiAsrMode, second_pass: bool, existing: &CoreAsrMode) -> CoreAsrMode {
     match mode {
-        UiAsrMode::Sse => {
-            let model = match existing {
-                CoreAsrMode::Sse { model } => *model,
-                CoreAsrMode::Stream { .. } => AsrSseModel::StepAudio3Max,
-            };
-            CoreAsrMode::Sse { model }
-        }
+        UiAsrMode::Sse25 => CoreAsrMode::Sse {
+            model: AsrSseModel::StepAudio25,
+        },
+        UiAsrMode::Sse3Max => CoreAsrMode::Sse {
+            model: AsrSseModel::StepAudio3Max,
+        },
         UiAsrMode::Ws => {
             let model = match existing {
                 CoreAsrMode::Stream { model, .. } if !model.trim().is_empty() => model.clone(),
@@ -388,10 +392,10 @@ pub fn phase_to_pill_phase(phase: &DictationPhase, config: &AppConfig, presets: 
             hands_free: matches!(kind, CaptureKind::Dictation { hands_free: true }),
             voice_edit: matches!(kind, CaptureKind::VoiceEdit { .. }),
             elapsed_secs: 0,
-            model_label: asr_mode_to_ui(&config.asr_mode).model().to_string(),
+            model_label: friendly_model_name(config.effective_asr_model()),
         },
         DictationPhase::Transcribing { .. } => PillPhase::Transcribing {
-            label: format!("Transcribing · {}", asr_mode_to_ui(&config.asr_mode).model()),
+            label: format!("Transcribing · {}", friendly_model_name(config.effective_asr_model())),
         },
         DictationPhase::Formatting { kind, .. } => {
             let label = match kind {
@@ -984,7 +988,7 @@ impl Controller {
     pub fn dispatch_machine(self: &Arc<Self>, event: DictationEvent) {
         let (effects, pill_phase, pill_visible, is_idle, is_hands_free) = {
             let mut st = lock(&self.state);
-            let streaming_mode = st.config.asr_mode.is_streaming();
+            let streaming_mode = st.config.effective_streaming();
             let effects = st.machine.step(event, streaming_mode);
             let custom_presets = st.store.list_custom_presets().unwrap_or_default();
             let presets = all_presets(&custom_presets);
@@ -1533,7 +1537,7 @@ impl Controller {
                 raw_text,
                 final_text: expanded.clone(),
                 preset_id: st.config.active_preset_id.clone(),
-                model: st.config.asr_mode.model_name().to_string(),
+                model: st.config.effective_asr_model().to_string(),
                 duration_ms,
                 tokens,
             };
@@ -1830,9 +1834,9 @@ fn build_transcribe_options(
     force_sse_model: bool,
 ) -> TranscribeOptions {
     let model = if force_sse_model {
-        AsrSseModel::StepAudio3Max.as_str().to_string()
+        config.effective_sse_model().as_str().to_string()
     } else {
-        config.asr_mode.model_name().to_string()
+        config.effective_asr_model().to_string()
     };
     let full_rerun_on_commit = config.asr_mode.full_rerun_on_commit() || hotwords.len() > HOTWORDS_REALTIME;
     TranscribeOptions {
@@ -1867,6 +1871,7 @@ mod tests {
             },
         ];
         let asr_modes = [
+            CoreAsrMode::Sse { model: AsrSseModel::StepAudio25 },
             CoreAsrMode::Sse { model: AsrSseModel::StepAudio3Max },
             CoreAsrMode::Stream {
                 model: DEFAULT_STREAM_ASR_MODEL.into(),
@@ -1980,6 +1985,38 @@ mod tests {
             assert!(restored.reduce_motion);
             assert_eq!(restored.audio_device, "alsa_input.usb-mic");
         }
+    }
+
+    #[test]
+    fn step_plan_transcribe_options_never_request_payg_only_models() {
+        let legacy_step_plan = AppConfig {
+            channel: EndpointChannel::StepPlanGlobal,
+            asr_mode: CoreAsrMode::Sse {
+                model: AsrSseModel::StepAudio3Max,
+            },
+            ..AppConfig::default()
+        };
+        let opts = build_transcribe_options(&legacy_step_plan, vec![], false);
+        assert_eq!(opts.model, "stepaudio-2.5-asr");
+
+        let fallback_opts = build_transcribe_options(&legacy_step_plan, vec![], true);
+        assert_eq!(fallback_opts.model, "stepaudio-2.5-asr");
+
+        let payg_max = AppConfig {
+            channel: EndpointChannel::PayAsYouGoGlobal,
+            asr_mode: CoreAsrMode::Sse {
+                model: AsrSseModel::StepAudio3Max,
+            },
+            ..AppConfig::default()
+        };
+        assert_eq!(
+            build_transcribe_options(&payg_max, vec![], false).model,
+            "stepaudio-3-asr-max"
+        );
+        assert_eq!(
+            build_transcribe_options(&payg_max, vec![], true).model,
+            "stepaudio-3-asr-max"
+        );
     }
 
     #[test]
@@ -2198,7 +2235,7 @@ mod tests {
         let presets = all_presets(&custom_presets);
         let row = take_to_row(&saved, &presets, saved.created_at);
         assert_eq!(row.app, "Slack");
-        assert_eq!(row.model, "StepAudio 3 ASR");
+        assert_eq!(row.model, "StepAudio 2.5 ASR");
         assert_eq!(row.preset, "Clean");
         assert_eq!(row.text, "Send this to parth@stepmurmur.ai right now.");
         assert_eq!(row.raw_text.as_deref(), Some("um send this to my email right now"));
