@@ -26,20 +26,20 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 
-rune = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0", default-features = false }
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68", default-features = false }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
 
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "054f0738a4a46f179e63f0c6e80765fa6c5fc0a0" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "579565039d2920c60641f24608928ddd0286ee68" }
 
 [profile.dev]
 debug = "line-tables-only"

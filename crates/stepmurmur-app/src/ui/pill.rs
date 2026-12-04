@@ -142,7 +142,7 @@ fn listening(paint: &Paint, s: &PillState, hands_free: bool, voice_edit: bool, e
         .child(el().size(8.0, 8.0).absolute(6.0, 6.0).radius(4.0).fill(blue))
         .a11y_hidden();
     let bars = s.bar_levels.iter().enumerate().map(|(i, level)| {
-        el().key(format!("bar{i}")).size(3.0, 22.0).radius(1.5).fill(blue).live_scale(level.smooth(METER))
+        el().key(format!("bar{i}")).size(3.0, 22.0).radius(1.5).fill(blue).live_h_frac(level.smooth(METER))
     });
     let waveform = row().key("waveform").h(24.0).gap(2.5).center_y().children(bars).a11y_hidden();
     let mode = if voice_edit { "Voice edit" } else { "Listening" };

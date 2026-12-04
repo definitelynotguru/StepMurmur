@@ -42,18 +42,17 @@ pub struct InputDevice {
 
 /// Lists microphones, the system default first.
 ///
-/// PipeWire/PulseAudio sources come first: Rune's Linux enumeration reports ALSA PCM hints
-/// (`jack`, `oss`, `lavrate`, `usbstream:CARD=...`), which are plugins rather than the sources a
-/// user picks between and which say nothing about which microphone will be recorded.
+/// Uses Rune's native PipeWire/PulseAudio source enumeration first (which filters out sink
+/// monitors), falling back to `pactl list sources` if Rune finds no sources.
 pub fn list_input_devices() -> Vec<InputDevice> {
     let mut devices = vec![InputDevice { id: String::new(), label: DEFAULT_DEVICE_LABEL.to_owned() }];
 
-    for (id, label) in pactl_sources() {
-        push_device(&mut devices, &id, &label);
+    for device in rune::list_audio_input_devices() {
+        push_device(&mut devices, device.id(), device.name());
     }
     if devices.len() == 1 {
-        for device in rune::list_audio_input_devices() {
-            push_device(&mut devices, device.id(), device.name());
+        for (id, label) in pactl_sources() {
+            push_device(&mut devices, &id, &label);
         }
     }
     devices
@@ -128,8 +127,8 @@ pub fn f32_samples_to_s16le(samples: &[f32]) -> Vec<u8> {
 pub fn pcm_s16le_rms_level(pcm: &[u8]) -> f32 {
     let mut sum = 0.0f64;
     let mut count = 0usize;
-    for bytes in pcm.chunks_exact(2) {
-        let sample = f64::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32_768.0;
+    for &bytes in pcm.as_chunks::<2>().0 {
+        let sample = f64::from(i16::from_le_bytes(bytes)) / 32_768.0;
         sum += sample * sample;
         count += 1;
     }

@@ -1,7 +1,6 @@
 //! The StepFun Rainbrand visual system: Paper Light and Night Dark palettes, the `rune-kit`
 //! tokens derived from them, type styles, brand marks and the monochrome icon set.
 
-use rune::image::{downsample_rgba, png_rgba_bytes};
 use rune::tok::Family;
 use rune::theme::srgb_decode;
 use rune::{Color, Icon, Shadow, TextStyle, TrayIcon};
@@ -322,9 +321,7 @@ pub mod brand {
 /// The Step mark as a system tray icon, `px` square: white for dark panels, black for light.
 pub fn tray_icon(px: u32, dark_panel: bool) -> TrayIcon {
     let png = if dark_panel { brand::MARK_LIGHT_PNG } else { brand::MARK_DARK_PNG };
-    let (w, h, rgba) = png_rgba_bytes(png).expect("embedded Step mark is a valid PNG");
-    let (w, h, rgba) = downsample_rgba(w, h, rgba, px, px).expect("Step mark downsamples");
-    TrayIcon::rgba(w, h, rgba)
+    TrayIcon::from_png_resized(png, px).expect("embedded Step mark is a valid PNG")
 }
 
 /// Monochrome icons, drawn in their element's colour. Strokes sit on a 24 point grid.
