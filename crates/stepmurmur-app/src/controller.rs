@@ -17,7 +17,9 @@ use stepmurmur_core::presets::{
     PolishPreset, all_presets, build_polish_messages, build_voice_edit_messages, resolve_preset,
 };
 use stepmurmur_core::shortcuts::{ShortcutRule, apply_shortcuts};
-use stepmurmur_core::stepfun::{AccountInfo, StepFunClient, StreamAsrEvent, TranscribeOptions};
+use stepmurmur_core::stepfun::{
+    AccountInfo, ConnectionCheck, StepFunClient, StreamAsrEvent, TranscribeOptions,
+};
 use stepmurmur_core::store::{Hotword, NewTake, Store, TakeRecord, UsageStats};
 use tokio::runtime::{Builder as RuntimeBuilder, Runtime};
 use tokio::sync::{mpsc, oneshot};
@@ -348,6 +350,31 @@ pub fn usage_to_summary(stats: &UsageStats) -> UsageSummary {
         words: stats.total_words as usize,
         avg_latency_ms: stats.avg_duration_ms.min(u64::from(u32::MAX)) as u32,
     }
+}
+
+/// Turns a raw `/models` + `/accounts` connection check into the UI status, failing fast
+/// when the active channel does not expose the ASR model StepMurmur needs (for example an
+/// expired Step Plan whose `/step_plan/v1/models` still returns HTTP 200 with only chat models).
+pub fn evaluate_connection_check(check: &ConnectionCheck, config: &AppConfig) -> ConnectionStatus {
+    let required_asr = config.effective_asr_model();
+    let missing_asr = if config.channel.is_step_plan() {
+        !check.has_model(required_asr)
+    } else {
+        !check.models.is_empty() && !check.has_model(required_asr)
+    };
+    if missing_asr {
+        let message = if config.channel.is_step_plan() {
+            format!("Step Plan inactive or missing {required_asr}")
+        } else {
+            format!("Channel lacks access to {required_asr}")
+        };
+        return ConnectionStatus::Failed { message };
+    }
+    let balance = check
+        .account
+        .as_ref()
+        .map(|acc| format_account_balance(acc, &config.channel));
+    ConnectionStatus::Connected { balance }
 }
 
 pub fn format_account_balance(account: &AccountInfo, channel: &EndpointChannel) -> String {
@@ -1658,9 +1685,9 @@ impl Controller {
     // ── Dashboard Async Operations ─────────────────────────────────────────────────────────
 
     fn run_connection_check(self: &Arc<Self>) {
-        let (client_res, channel) = {
+        let (client_res, config_snapshot) = {
             let st = lock(&self.state);
-            (StepFunClient::from_config(&st.config), st.config.channel.clone())
+            (StepFunClient::from_config(&st.config), st.config.clone())
         };
 
         let client = match client_res {
@@ -1677,13 +1704,7 @@ impl Controller {
         let ctrl = Arc::clone(self);
         self.rt.spawn(async move {
             let status = match client.check_connection().await {
-                Ok(check) => {
-                    let balance = check
-                        .account
-                        .as_ref()
-                        .map(|acc| format_account_balance(acc, &channel));
-                    ConnectionStatus::Connected { balance }
-                }
+                Ok(check) => evaluate_connection_check(&check, &config_snapshot),
                 Err(err) => ConnectionStatus::Failed {
                     message: err.to_string(),
                 },
@@ -2098,6 +2119,48 @@ mod tests {
         assert_eq!(
             build_transcribe_options(&payg_max, vec![], true).model,
             "stepaudio-3-asr-max"
+        );
+    }
+
+    #[test]
+    fn connection_check_flags_expired_step_plan_missing_asr_model() {
+        let cfg = AppConfig {
+            channel: EndpointChannel::StepPlanGlobal,
+            ..AppConfig::default()
+        };
+        let expired = ConnectionCheck {
+            latency_ms: 120,
+            model_count: 2,
+            models: vec!["step-3.5-flash-2603".into(), "step-3.5-flash".into()],
+            account: Some(AccountInfo {
+                account_type: "prepaid".into(),
+                balance: 0.0,
+                total_cash_balance: 0.0,
+                total_voucher_balance: 0.0,
+            }),
+        };
+        assert_eq!(
+            evaluate_connection_check(&expired, &cfg),
+            ConnectionStatus::Failed {
+                message: "Step Plan inactive or missing stepaudio-2.5-asr".into(),
+            }
+        );
+
+        let active = ConnectionCheck {
+            latency_ms: 110,
+            model_count: 3,
+            models: vec![
+                "step-3.5-flash".into(),
+                "stepaudio-2.5-asr".into(),
+                "step-5".into(),
+            ],
+            account: expired.account.clone(),
+        };
+        assert_eq!(
+            evaluate_connection_check(&active, &cfg),
+            ConnectionStatus::Connected {
+                balance: Some("$ 0.00".into()),
+            }
         );
     }
 

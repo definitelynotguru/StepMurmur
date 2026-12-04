@@ -82,7 +82,15 @@ pub struct AccountInfo {
 pub struct ConnectionCheck {
     pub latency_ms: u64,
     pub model_count: usize,
+    pub models: Vec<String>,
     pub account: Option<AccountInfo>,
+}
+
+impl ConnectionCheck {
+    pub fn has_model(&self, model: &str) -> bool {
+        let target = model.trim();
+        !target.is_empty() && self.models.iter().any(|id| id == target)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -528,10 +536,16 @@ impl StepFunClient {
             .await
             .map_err(|e| StepFunError::Protocol(format!("invalid models JSON: {e}")))?;
 
+        let model_ids: Vec<String> = models
+            .data
+            .iter()
+            .filter_map(|entry| entry.get("id").and_then(|v| v.as_str()).map(str::to_owned))
+            .collect();
         let account = self.get_account().await.ok();
         Ok(ConnectionCheck {
             latency_ms,
             model_count: models.data.len(),
+            models: model_ids,
             account,
         })
     }
@@ -1217,6 +1231,9 @@ mod tests {
 
         let check = client.check_connection().await.unwrap();
         assert_eq!(check.model_count, 2);
+        assert_eq!(check.models, vec!["step-3.5-flash", "stepaudio-3-asr-max"]);
+        assert!(check.has_model("stepaudio-3-asr-max"));
+        assert!(!check.has_model("stepaudio-2.5-asr"));
         assert_eq!(
             check.account,
             Some(AccountInfo {
