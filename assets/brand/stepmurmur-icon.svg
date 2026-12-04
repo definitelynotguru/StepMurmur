@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#242428"/>
+      <stop offset="100%" stop-color="#141416"/>
+    </linearGradient>
+    <linearGradient id="stepBlue" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#19B8FF"/>
+      <stop offset="100%" stop-color="#008DD6"/>
+    </linearGradient>
+  </defs>
+  <!-- Ink Black rounded squircle for crisp contrast on light and dark panels -->
+  <rect x="36" y="36" width="440" height="440" rx="104" fill="url(#bg)" stroke="#38393D" stroke-width="4"/>
+  <!-- StepFun Signal Blue behind the 5 staircase cutouts -->
+  <circle cx="256" cy="256" r="144" fill="url(#stepBlue)"/>
+  <!-- Official StepFun 5-square staircase mark scaled to 304x304 and centered -->
+  <g transform="translate(104 104) scale(0.59375)">
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M256 0A256 256 0 1 1 256 512A256 256 0 1 1 256 0ZM208 93H302V186H208ZM324 93H418V186H324ZM208 208H302V301H208ZM93 324H186V417H93ZM208 324H302V417H208Z"/>
+  </g>
+</svg>

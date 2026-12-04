@@ -1,83 +1,188 @@
-# StepMurmur
+<div align="center">
+  <img src="assets/brand/stepmurmur-icon.png" alt="StepMurmur icon" width="96" height="96" />
+  <h1>StepMurmur</h1>
+  <p><strong>Talk into your microphone and type into any Linux app.</strong></p>
+  <p>System-wide voice dictation and voice editing for Linux Wayland, powered by StepFun AI and built in Rust with <a href="https://github.com/anomalyco/rune">Rune</a>.</p>
+  <p>
+    <a href="https://github.com/definitelynotguru/StepMurmur/releases/latest">Download AppImage</a>
+    &middot;
+    <a href="#quick-start">Quick Start</a>
+    &middot;
+    <a href="#how-to-use-it">Controls</a>
+    &middot;
+    <a href="#build-from-source">Build from Source</a>
+  </p>
+</div>
 
-System-wide voice dictation and speech-to-text for Linux Wayland, powered by StepFun AI and built in pure Rust with [Rune](https://github.com/anomalyco/rune).
+<p align="center">
+  <img src="assets/screenshots/dashboard-light.png" alt="StepMurmur History view in Paper Light theme" width="820" />
+</p>
 
-Press a single key anywhere on your desktop, speak, and paste clean text straight into your active window or terminal.
+## What it does
 
-## Capabilities
+StepMurmur sits quietly in your system tray and shows a small floating capsule at the bottom of your screen.
 
-- **StepFun ASR engines.** Defaults to `StepAudio 2.5 ASR` (`POST /audio/asr/sse`, supported on both Step Plan and Pay-as-you-go API), with `StepAudio 3 ASR Max` (`POST /audio/asr/sse`) and `StepAudio 2.5 ASR Stream` (`WSS /realtime/asr/stream`, live partial captions with unstable trailing `stash` and optional second-pass rerun on commit) available on Pay-as-you-go API channels.
-- **Step Plan and Pay-as-you-go channels.** Presets for Step Plan (`.ai` and `.com`), Pay-as-you-go API (`.ai` and `.com`), and custom endpoints.
-- **Native Wayland floating pill.** Non-activating `wlr-layer-shell` Ink Black capsule with click-through margins, 60 Hz Signal Blue audio waveform bars via `Live<f32>`, live streaming captions, and a Voice Edit result card.
-- **Voice Edit ("Hey Step").** Highlight text anywhere and hold the Voice Edit key (default `Right Ctrl`), or start normal dictation with `"Hey Step ..."`, to rewrite or generate text with `Step 3.5 Flash`, `Step 3.7 Flash`, or `Step 5`.
-- **LLM formatting presets.** `Raw` default (zero extra latency) plus `Clean`, `Casual`, `Professional`, `Code`, and custom user prompts.
-- **Dictionary and spoken shortcuts.** Up to 1,000 StepFun hotwords (first 30 injected in real time with zero added latency) plus local word-boundary shortcut expansion.
-- **Local history and system tray.** SQLite history with search, raw vs formatted inspection, copy/re-paste, and a StatusNotifierItem tray icon.
+- **Dictate anywhere.** Hold one key, speak, and let go. Your words are pasted straight into whatever window or terminal you are using.
+- **Edit text with your voice ("Hey Step").** Highlight any text, hold the Voice Edit key, and say something like *"make this shorter"* or *"translate to Chinese"*. You can also start normal dictation with *"Hey Step..."*.
+- **Clean up your speech.** Pick a preset (`Raw`, `Clean`, `Casual`, `Professional`, `Code`, or write your own) to fix filler words and punctuation before pasting.
+- **Learn your words.** Add up to 1,000 custom names or technical terms so StepFun hears them right, and create spoken shortcuts (for example, saying *"my email"* types your email address).
+- **Keep your history local.** Every take is saved in a local SQLite database on your computer so you can search, inspect the raw transcript, copy, or paste again anytime.
 
-## Requirements (Linux Wayland)
+<p align="center">
+  <img src="assets/screenshots/voice-edit.png" alt="StepMurmur Voice Edit studio" width="49%" />
+  <img src="assets/screenshots/dashboard-dark.png" alt="StepMurmur Settings view in Night Dark theme" width="49%" />
+</p>
 
-- Rust 1.99+ (edition 2024)
-- Wayland client and xkbcommon libraries (`wayland`, `libxkbcommon`)
-- `wl-clipboard` (`wl-copy`, `wl-paste`) for clipboard and primary-selection access
-- `ydotool` (with `ydotoold` running) for pasting into the focused Wayland window
-- PipeWire / PulseAudio (`libpulse.so.0` for native Rune microphone enumeration and capture, plus `pw-play` or `paplay` for acoustic earcons)
-- Membership in the `input` group so `evdev` can observe physical keyboards for push-to-talk hotkeys
-- Optional: `kdotool` on KDE Plasma Wayland for active window detection (distinguishing terminals for `Ctrl+Shift+V` vs `Ctrl+V`)
+---
 
 ## Quick start
 
+### 1. Install the Linux tools StepMurmur needs
+
+StepMurmur uses `wl-clipboard` to handle the clipboard, `ydotool` to paste into Wayland apps, and PipeWire or PulseAudio for your microphone.
+
+**Arch / CachyOS / EndeavourOS**
 ```bash
-cargo build --release
+sudo pacman -S wl-clipboard ydotool pipewire-pulse
+```
+
+**Ubuntu / Debian / Pop!_OS**
+```bash
+sudo apt install wl-clipboard ydotool libpulse0 pipewire-audio
+```
+
+**Fedora**
+```bash
+sudo dnf install wl-clipboard ydotool pipewire-pulseaudio
+```
+
+Optional for KDE Plasma Wayland: install `kdotool` so StepMurmur can detect terminal windows and paste with `Ctrl+Shift+V` instead of `Ctrl+V`.
+
+### 2. Enable global hotkeys and pasting
+
+Add your user to the `input` group so StepMurmur can listen for your push-to-talk key in any app, then enable the `ydotool` background service:
+
+```bash
+sudo usermod -aG input "$USER"
+systemctl --user enable --now ydotool
+```
+
+Log out and log back in once so the new `input` group takes effect.
+
+### 3. Download and run the AppImage
+
+1. Grab `StepMurmur-x86_64.AppImage` from the [latest GitHub Release](https://github.com/definitelynotguru/StepMurmur/releases/latest).
+2. Make it executable and start it:
+
+```bash
+chmod +x StepMurmur-*-x86_64.AppImage
+./StepMurmur-*-x86_64.AppImage
+```
+
+Want a menu shortcut with the StepFun icon? Run the desktop helper script from this repo, passing the path to your AppImage or binary:
+
+```bash
+./packaging/linux/install-desktop.sh /path/to/StepMurmur-x86_64.AppImage
+```
+
+### 4. Add your StepFun API key
+
+1. Open the **Settings** tab in StepMurmur.
+2. Paste your StepFun API key and click **Save Key** (or export `STEPFUN_API_KEY` in your shell).
+3. Choose the **Channel** that matches where you created your key (see the table below).
+4. Click **Test Connection**. When it turns green (`CONNECTED`), you are ready to dictate.
+
+---
+
+## How to use it
+
+| Action | Default key | What happens |
+|---|---|---|
+| **Push-to-talk** | Hold `Right Alt` | Records while held. Release to transcribe and paste. |
+| **Hands-free mode** | Double-tap `Right Alt` | Keeps recording until you tap `Right Alt` again. |
+| **Voice Edit ("Hey Step")** | Hold `Right Ctrl` | Rewrites your selected text, or answers a spoken prompt in a card. |
+| **Cancel** | `Esc` | Stops and discards the current recording. |
+
+You can rebind both keys anytime in **Settings**.
+
+---
+
+## Which StepFun channel should I pick?
+
+Pick the option in **Settings > Channel** that matches your StepFun account:
+
+| Channel | Billing | Speech models available |
+|---|---|---|
+| **Step Plan .ai** or **Step Plan .com** | Uses your Step Plan quota | `StepAudio 2.5 (SSE)` |
+| **API .ai** or **API .com** | Pay-as-you-go per token | `StepAudio 2.5 (SSE)`, `StepAudio 3 Max (SSE)`, `StepAudio 2.5 (WS)` live streaming |
+| **Custom** | Your own compatible URL | Depends on your endpoint |
+
+Pick `.ai` for global StepFun accounts (`platform.stepfun.ai`) or `.com` for China accounts (`platform.stepfun.com`).
+
+---
+
+## Command line options
+
+You can control a running StepMurmur instance from scripts or desktop shortcuts:
+
+```text
+stepmurmur                Open the dashboard and floating pill (focuses the running window)
+stepmurmur --background   Start hidden in the system tray with the floating pill
+stepmurmur --toggle       Start or stop dictation on the running instance
+stepmurmur --voice-edit   Start or stop Voice Edit on the running instance
+stepmurmur --show-pill    Show the floating pill
+stepmurmur --hide-pill    Hide the floating pill
+```
+
+---
+
+## Build from source
+
+You need Rust 1.100+ and the Linux development headers for Wayland, xkbcommon, and PulseAudio.
+
+```bash
+git clone https://github.com/definitelynotguru/StepMurmur.git
+cd StepMurmur
+cargo build --release --bin stepmurmur
 ./target/release/stepmurmur
 ```
 
-Or run in the background (floating pill + system tray only):
+### Build an AppImage locally
+
+Install `appimagetool`, then run:
 
 ```bash
-./target/release/stepmurmur --background
+./packaging/linux/build-appimage.sh
 ```
 
-Configure your StepFun API key in **Settings**, or export `STEPFUN_API_KEY` (or `STEP_API_KEY`) in your environment.
+The AppImage and its `.sha256` checksum are written to `dist/`.
 
-## Default hotkeys
+### Run checks and headless UI renders
 
-| Action | Trigger |
-|---|---|
-| Push-to-talk dictation | Hold `Right Alt`, release to transcribe and paste |
-| Hands-free dictation | Double-tap `Right Alt` to start, tap again to finish |
-| Voice Edit ("Hey Step") | Hold `Right Ctrl` with text selected, or say `"Hey Step ..."` |
-| Cancel active take | `Esc` |
+```bash
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 
-## CLI commands
-
-```text
-stepmurmur                Open dashboard and floating pill (activates running instance)
-stepmurmur --background   Start minimized to tray with floating pill
-stepmurmur --toggle       Toggle dictation on the running instance
-stepmurmur --voice-edit   Start a Voice Edit take on the running instance
-stepmurmur --show-pill    Show the floating pill overlay
-stepmurmur --hide-pill    Hide the floating pill overlay
+# Render any UI screen headlessly with Rune
+cargo run -p stepmurmur-app -- --list-scenes
+cargo run -p stepmurmur-app -- --scene history-light --snap /tmp/history.png
 ```
 
-## Workspace layout
+---
+
+## Project structure
 
 ```text
 crates/
-├── stepmurmur-core/   # Pure domain: DictationMachine, StepFun SSE/WS/Chat clients, config, presets, shortcuts, SQLite store
-└── stepmurmur-app/    # Rune GPU UI (StepFun Rainbrand theme, floating pill, dashboard, tray) + Linux platform glue
+├── stepmurmur-core/   # Dictation state machine, StepFun API clients, config, presets, shortcuts, SQLite store
+└── stepmurmur-app/    # Rune GPU UI (floating pill, dashboard, animations, tray) and Linux Wayland integration
 assets/
-├── brand/             # Official StepFun monochrome marks
-└── sounds/            # Acoustic earcon WAVs
+├── brand/             # StepFun-branded app icon (PNG/SVG) and monochrome marks
+├── screenshots/       # UI screenshots shown above
+└── sounds/            # Short start, stop, complete, cancel, and error earcon WAVs
+packaging/linux/       # AppImage builder, AppRun, .desktop launcher, and desktop install helper
 ```
 
-## Testing and headless visual verification
+## License
 
-```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-
-# Render any UI scene headlessly via Rune
-cargo run -p stepmurmur-app -- --list-scenes
-cargo run -p stepmurmur-app -- --snap /tmp/history.png --scene history-light
-cargo run -p stepmurmur-app -- --snap /tmp/settings.png --scene settings-dark
-```
+MIT. See [LICENSE](LICENSE).

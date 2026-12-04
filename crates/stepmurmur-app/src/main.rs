@@ -84,7 +84,7 @@ fn headless_spec() -> AppSpec<DashboardState> {
 fn print_usage() {
     println!(
         "\
-StepMurmur — Native Linux voice dictation for StepFun AI
+StepMurmur: Native Linux voice dictation for StepFun AI
 
 Usage:
   stepmurmur [OPTIONS]
@@ -169,6 +169,9 @@ fn main() {
 
     init_tracing();
     rune::set_app_id(APP_ID);
+    if let Err(err) = rune::set_app_icon(stepmurmur_app::theme::brand::APP_ICON_PNG) {
+        tracing::warn!("failed to set desktop window icon: {err}");
+    }
 
     rune::run_windows_with_args(
         RunOptions::default(),

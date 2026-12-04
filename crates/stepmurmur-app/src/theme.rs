@@ -308,6 +308,8 @@ pub mod ty {
 
 /// The brand marks, embedded so the binary carries them.
 pub mod brand {
+    /// The StepFun-branded StepMurmur desktop app icon, 512 × 512.
+    pub const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/brand/stepmurmur-icon.png");
     /// The black Step mark for light grounds, 512 × 512.
     pub const MARK_DARK_PNG: &[u8] = include_bytes!("../../../assets/brand/step-mark-dark.png");
     /// The white Step mark for dark grounds and the Ink Black pill, 512 × 512.

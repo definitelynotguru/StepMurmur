@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (defaults to v<Cargo.toml version>)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build and AppImage dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libpulse-dev \
+            libasound2-dev \
+            libdbus-1-dev \
+            desktop-file-utils \
+            squashfs-tools \
+            file
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --bin stepmurmur
+
+      - name: Install appimagetool
+        run: |
+          curl -fsSL -o /tmp/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+
+      - name: Resolve version and tag
+        id: meta
+        run: |
+          CARGO_VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="v${CARGO_VER}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build Linux x86_64 AppImage
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: x86_64
+        run: bash packaging/linux/build-appimage.sh target/release/stepmurmur
+
+      - name: Smoke test AppImage
+        run: |
+          APPIMAGE="dist/StepMurmur-${{ steps.meta.outputs.version }}-x86_64.AppImage"
+          APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGE}" --help
+          APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGE}" --list-scenes
+
+      - name: Create release tarball
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          STAGE="dist/stepmurmur-${VER}-linux-x86_64"
+          mkdir -p "${STAGE}/assets/sounds" "${STAGE}/assets/brand"
+          cp target/release/stepmurmur "${STAGE}/stepmurmur"
+          cp assets/sounds/*.wav "${STAGE}/assets/sounds/"
+          cp assets/brand/stepmurmur-icon.png assets/brand/stepmurmur-icon.svg "${STAGE}/assets/brand/"
+          cp packaging/linux/ai.stepmurmur.app.desktop "${STAGE}/"
+          cp LICENSE README.md "${STAGE}/"
+          tar -C dist -czf "dist/stepmurmur-${VER}-linux-x86_64.tar.gz" "stepmurmur-${VER}-linux-x86_64"
+          (cd dist && sha256sum "stepmurmur-${VER}-linux-x86_64.tar.gz" > "stepmurmur-${VER}-linux-x86_64.tar.gz.sha256")
+          rm -rf "${STAGE}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VER: ${{ steps.meta.outputs.version }}
+        run: |
+          cat > /tmp/release-notes.md <<EOF
+          Native Linux Wayland voice dictation and voice editing powered by StepFun AI.
+
+          ## Downloads
+          - **AppImage (recommended):** \`StepMurmur-${VER}-x86_64.AppImage\`, make it executable (\`chmod +x\`) and run.
+          - **Tarball:** \`stepmurmur-${VER}-linux-x86_64.tar.gz\`
+
+          ## Requirements
+          - Linux Wayland with \`wl-clipboard\`, \`ydotool\` (\`ydotoold\` running), and PipeWire or PulseAudio.
+          - Membership in the \`input\` group for global push-to-talk hotkeys.
+          - A StepFun API key (Step Plan or Pay-as-you-go API).
+          EOF
+          sed -i 's/^          //' /tmp/release-notes.md
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              "dist/StepMurmur-${VER}-x86_64.AppImage" \
+              "dist/StepMurmur-${VER}-x86_64.AppImage.sha256" \
+              "dist/stepmurmur-${VER}-linux-x86_64.tar.gz" \
+              "dist/stepmurmur-${VER}-linux-x86_64.tar.gz.sha256" \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              "dist/StepMurmur-${VER}-x86_64.AppImage" \
+              "dist/StepMurmur-${VER}-x86_64.AppImage.sha256" \
+              "dist/stepmurmur-${VER}-linux-x86_64.tar.gz" \
+              "dist/stepmurmur-${VER}-linux-x86_64.tar.gz.sha256" \
+              --title "StepMurmur ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi

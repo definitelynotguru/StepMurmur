@@ -464,6 +464,11 @@ fn settings_selects_open_one_at_a_time_and_choose() {
 }
 
 #[test]
+fn embedded_stepfun_app_icon_is_accepted_by_rune() {
+    rune::set_app_icon(crate::theme::brand::APP_ICON_PNG).expect("embedded StepFun desktop icon must decode");
+}
+
+#[test]
 fn explicit_theme_overrides_the_system() {
     for (theme, system_dark) in [(ThemeMode::Light, true), (ThemeMode::Dark, false)] {
         let mut s = DashboardState::demo();

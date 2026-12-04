@@ -407,9 +407,19 @@ impl EarconPlayer {
 
 fn find_sounds_dir() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(appdir) = std::env::var_os("APPDIR") {
+        candidates.push(PathBuf::from(appdir).join("usr/share/stepmurmur/sounds"));
+    }
     if let Some(exe_dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
         candidates.push(exe_dir.join("assets/sounds"));
+        candidates.push(exe_dir.join("../share/stepmurmur/sounds"));
     }
+    if let Some(xdg_data) = std::env::var_os("XDG_DATA_HOME") {
+        candidates.push(PathBuf::from(xdg_data).join("stepmurmur/sounds"));
+    } else if let Some(home) = std::env::var_os("HOME") {
+        candidates.push(PathBuf::from(home).join(".local/share/stepmurmur/sounds"));
+    }
+    candidates.push(PathBuf::from("/usr/share/stepmurmur/sounds"));
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     candidates.push(manifest_dir.join("assets/sounds"));
     candidates.push(manifest_dir.join("../../assets/sounds"));

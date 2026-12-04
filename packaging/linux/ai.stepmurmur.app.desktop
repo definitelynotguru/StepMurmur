@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=StepMurmur
+GenericName=Voice Dictation
+Comment=System-wide voice dictation and voice editing for Linux Wayland powered by StepFun AI
+Exec=stepmurmur %u
+Icon=ai.stepmurmur.app
+Terminal=false
+Categories=Utility;
+Keywords=voice;dictation;speech;stt;asr;stepfun;wayland;transcription;
+StartupNotify=true
+StartupWMClass=ai.stepmurmur.app

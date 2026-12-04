@@ -645,7 +645,7 @@ mod tests {
 
         // Shortcuts upsert & edit
         let s1 = store
-            .upsert_shortcut(None, "my email", "parth@example.com", "Personal email")
+            .upsert_shortcut(None, "my email", "alex@example.com", "Personal email")
             .unwrap();
         let s2 = store
             .upsert_shortcut(Some(&s1.id), "my email", "new@example.com", "Updated")

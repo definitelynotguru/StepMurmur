@@ -3,6 +3,8 @@ name = "stepmurmur-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+description = "Core dictation state machine, StepFun AI clients, presets, shortcuts, and storage for StepMurmur"
 
 [dependencies]
 base64.workspace = true

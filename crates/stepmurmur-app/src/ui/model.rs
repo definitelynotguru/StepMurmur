@@ -514,8 +514,8 @@ impl DashboardState {
             .map(|w| HotwordRow { word: w.into() })
             .collect();
         s.shortcuts = vec![
-            ShortcutRow { id: "s1".into(), trigger: "my email".into(), replacement: "parth@example.com".into() },
-            ShortcutRow { id: "s2".into(), trigger: "sig".into(), replacement: "Best, Parth".into() },
+            ShortcutRow { id: "s1".into(), trigger: "my email".into(), replacement: "alex@example.com".into() },
+            ShortcutRow { id: "s2".into(), trigger: "sig".into(), replacement: "Best, Alex".into() },
         ];
         s.connection = ConnectionStatus::Connected { balance: Some("¥ 128.40".into()) };
         s.api_key_saved = true;

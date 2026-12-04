@@ -9,6 +9,8 @@ members = [
 edition = "2024"
 license = "MIT"
 version = "0.1.0"
+repository = "https://github.com/definitelynotguru/StepMurmur"
+description = "System-wide Linux Wayland voice dictation and voice editing powered by StepFun AI"
 
 [workspace.dependencies]
 base64 = "0.22"

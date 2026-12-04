@@ -1,4 +1,8 @@
 /target
+/dist
+/AppDir
+*.AppImage
+*.AppImage.sha256
 **/*.rs.bk
 *.swp
 .DS_Store
